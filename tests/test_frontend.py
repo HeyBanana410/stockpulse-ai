@@ -1,0 +1,65 @@
+"""Exercise dashboard interactions without live Gemini or SMTP calls."""
+from pathlib import Path
+from unittest.mock import patch
+
+from streamlit.testing.v1 import AppTest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_dashboard_clock_and_session_isolation():
+    app = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
+    assert not app.exception
+    assert len(app.tabs) == 4
+    assert len(app.dataframe[0].value) == 20
+    app.button(key="advance_day").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 1
+    app.button(key="fast_forward").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 6
+    app.session_state["sim_state"]["day_offset"] = 28
+    app.run().button(key="fast_forward").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 29
+    assert app.button(key="advance_day").disabled
+    assert app.button(key="fast_forward").disabled
+    other = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
+    assert other.session_state["sim_state"]["day_offset"] == 0
+    assert not app.exception and not other.exception
+
+
+def test_scan_chat_and_demo_alert():
+    result = {"summary": "Inventory checked; all drafts require approval.",
+              "trace": ["TOOL CALL -> evaluate_stockout_risk", "TOOL RESULT <- CRITICAL"]}
+    with patch("backend.agent_orchestrator.run_stockpulse_agent", return_value=result) as agent:
+        app = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
+        app.button(key="store_scan").click().run()
+        assert agent.call_args.args[0].startswith("Scan SKUs P0001 through P0006")
+        assert app.session_state["latest_summary"] == result["summary"]
+        assert len(app.code) == 2
+        app.chat_input(key="copilot").set_value("Explain the current stock risk.").run()
+        assert agent.call_args.args[0] == "Explain the current stock risk."
+    with patch("backend.inventory_tools.send_stockout_email", return_value={"status": "SIMULATED_SENT"}) as send:
+        app.button(key="test_alert").click().run()
+        send.assert_called_once()
+        assert app.session_state["alert_result"]["status"] == "SIMULATED_SENT"
+    assert not app.exception
+
+
+def test_human_approval_and_rejection(tmp_path):
+    order = {"po_id": "TEST-FRONTEND", "sku_id": "P0001", "status": "PENDING_APPROVAL",
+             "supplier_name": "Test supplier", "order_qty": 30, "total_cost_rm": 100.0,
+             "is_express": True, "reason": "Stockout prevention", "pdf_path": str(tmp_path / "missing.pdf")}
+    app = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
+    app.session_state["sim_state"]["po_queue"].append(order.copy())
+    with patch("backend.inventory_tools.detect_shrinkage_anomaly", return_value={"anomaly_detected": True}):
+        app.run().button(key="approve_TEST-FRONTEND").click().run()
+        assert app.session_state["sim_state"]["po_queue"][0]["status"] == "PENDING_APPROVAL"
+    with patch.object(Path, "write_text") as write:
+        with patch("backend.inventory_tools.detect_shrinkage_anomaly", return_value={"anomaly_detected": False}):
+            app.button(key="approve_TEST-FRONTEND").click().run()
+        assert app.session_state["sim_state"]["po_queue"][0]["status"] == "APPROVED"
+        assert app.session_state["sim_state"]["po_queue"][0]["dispatch_status"] == "SIMULATED_DISPATCHED"
+        write.assert_called_once()
+        app.session_state["sim_state"]["po_queue"].append(dict(order, po_id="TEST-REJECT"))
+        app.run().button(key="reject_TEST-REJECT").click().run()
+        assert app.session_state["sim_state"]["po_queue"][1]["status"] == "REJECTED"
+    assert not app.exception

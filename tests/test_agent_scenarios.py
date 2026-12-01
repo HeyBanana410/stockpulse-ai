@@ -1,0 +1,109 @@
+"""Competition benchmarks using real inventory tools and mocked SMTP transport."""
+import json
+from decimal import Decimal, ROUND_HALF_UP
+from unittest.mock import MagicMock
+
+import pytest
+
+from backend import email_alerts
+from backend import inventory_tools as tools
+from backend import po_generator
+
+
+@pytest.fixture(autouse=True)
+def isolated_benchmark(monkeypatch, tmp_path):
+    """Restore state automatically and keep generated documents in pytest storage."""
+    monkeypatch.setattr(tools, "SIM_STATE", {"day_offset": 0, "po_queue": [],
+                                            "anomaly_tickets": [], "forced_anomalies": set()})
+    monkeypatch.setattr(tools, "DATA", tools.DATA.copy(deep=True))
+    monkeypatch.setattr(tools, "TEST_DATA", tools.TEST_DATA.copy(deep=True))
+    monkeypatch.setattr(email_alerts, "SENT_KEYS", set())
+    monkeypatch.setattr(po_generator, "OUTPUT_DIR", tmp_path)
+    smtp = MagicMock()
+    smtp.return_value.__enter__.return_value.send_message.return_value = {}
+    monkeypatch.setattr(email_alerts.smtplib, "SMTP_SSL", smtp)
+    return smtp
+
+
+def arrange_critical_snapshot(sku_id, promotion=False):
+    """Create genuine depleted stock without an unexplained inventory loss."""
+    current = tools.TEST_DATA.loc[tools.TEST_DATA["Product ID"] == sku_id].sort_values("Date").iloc[0]
+    previous_index = tools.DATA.loc[(tools.DATA["Product ID"] == sku_id) &
+                                    (tools.DATA["Date"] < current["Date"])].sort_values("Date").index[-1]
+    tools.DATA.loc[previous_index, ["Inventory Level", "Units Ordered"]] = 0
+    tools.TEST_DATA.loc[current.name, "Inventory Level"] = 0
+    tools.TEST_DATA.loc[current.name, "Holiday/Promotion"] = int(promotion)
+
+
+def test_1_normal_rop_and_risk_calculation():
+    risk = tools.evaluate_stockout_risk("P0001")
+    assert risk["dynamic_rop"] > 0
+    assert risk["risk_status"] in {"CRITICAL", "WARNING", "HEALTHY"}
+    assert risk["dynamic_rop"] == pytest.approx(
+        risk["predicted_daily"] * risk["primary_lead_time"] + risk["safety_stock"])
+
+
+def test_2_promotion_surge_moq_enforcement():
+    arrange_critical_snapshot("P0001", promotion=True)
+    forecast = tools.forecast_sku_demand("P0001", 4)
+    assert [day["uplift_multiplier"] for day in forecast["daily_forecast"]] == [1.25, 1.25, 1.25, 1.0]
+    supplier = tools.SUPPLIERS.loc["P0001"]
+    moq = int(supplier["MOQ"])
+    order = tools.draft_purchase_order("P0001", supplier["Express Backup Supplier"], moq - 1,
+                                       "Promotion surge requires replenishment.", is_express=True)
+    assert order["order_qty"] == moq
+    assert order["status"] == "PENDING_APPROVAL"
+    assert tools.SIM_STATE["po_queue"][0]["po_id"] == order["po_id"]
+
+
+def test_3_tight_lead_time_express_supplier_switch():
+    arrange_critical_snapshot("P0001")
+    supplier = tools.SUPPLIERS.loc["P0001"]
+    risk = tools.evaluate_stockout_risk("P0001")
+    assert risk["days_until_stockout"] <= risk["primary_lead_time"]
+    blocked = tools.draft_purchase_order("P0001", supplier["Primary Supplier"], 50, "Tight lead time")
+    assert blocked["status"] == "EXPRESS_REQUIRED"
+    order = tools.draft_purchase_order("P0001", supplier["Express Backup Supplier"], 50,
+                                       "Use express to avoid a stockout.", is_express=True)
+    assert order["shipping_mode"] == "EXPRESS"
+    assert order["supplier_name"] == supplier["Express Backup Supplier"]
+    expected = (Decimal(str(supplier["Unit Cost (RM)"])) * Decimal("1.15")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    assert order["unit_cost_rm"] == float(expected)
+    assert order["total_cost_rm"] == float(expected * order["order_qty"])
+    assert order["express_surcharge_percent"] == 15.0
+    assert order["status"] == "PENDING_APPROVAL"
+    stored = json.loads((po_generator.OUTPUT_DIR / f"{order['po_id']}.json").read_text())
+    assert stored["shipping_mode"] == "EXPRESS"
+
+
+def test_4_shrinkage_anomaly_blocks_blind_po():
+    tools.SIM_STATE["forced_anomalies"].add("P0004")
+    try:
+        anomaly = tools.detect_shrinkage_anomaly("P0004")
+        assert anomaly["anomaly_detected"] is True
+        assert anomaly["ticket"]["status"] == "OPEN_AUDIT_REQUIRED"
+        supplier = tools.SUPPLIERS.loc["P0004"]
+        order = tools.draft_purchase_order("P0004", supplier["Express Backup Supplier"], 50,
+                                           "Attempt replenishment while audit is open.", is_express=True)
+        assert order["status"] == "BLOCKED_ANOMALY"
+        assert not tools.SIM_STATE["po_queue"]
+        assert len(tools.SIM_STATE["anomaly_tickets"]) == 1
+    finally:
+        tools.SIM_STATE["forced_anomalies"].discard("P0004")
+    assert "P0004" not in tools.SIM_STATE["forced_anomalies"]
+
+
+def test_5_email_alert_deduplication_guardrail(monkeypatch, isolated_benchmark):
+    arrange_critical_snapshot("P0001")
+    monkeypatch.setenv("DEMO_RECIPIENT_EMAIL", "demo@example.com")
+    monkeypatch.setenv("SMTP_SENDER_EMAIL", "sender@example.com")
+    monkeypatch.setenv("SMTP_APP_PASSWORD", "mock-smtp-password")
+    first = tools.send_stockout_email("P0001", "Critical stockout risk", "Please review this SKU.")
+    second = tools.send_stockout_email("P0001", "Critical stockout risk", "Please review this SKU.")
+    assert first["status"] == "SENT"
+    assert second["status"] == "SKIPPED_DUPLICATE"
+    assert first["dedup_key"] == second["dedup_key"] == "P0001_day_0"
+    connection = isolated_benchmark.return_value.__enter__.return_value
+    connection.send_message.assert_called_once()
+    assert connection.send_message.call_args.kwargs["to_addrs"] == ["demo@example.com"]

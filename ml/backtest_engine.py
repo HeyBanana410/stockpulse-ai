@@ -1,0 +1,83 @@
+"""Compare inventory policies using identical demand and replenishment sizing."""
+import json
+import math
+from pathlib import Path
+import joblib
+import numpy as np
+import pandas as pd
+from train_forecaster import load_split, encode
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def simulate(history, supplier, dynamic):
+    on_hand = float(history.iloc[0]["Inventory Level"])
+    pending = []
+    stockout_days = switches = orders = 0
+    lost_units = 0.0
+    for day, row in enumerate(history.to_dict("records")):
+        on_hand += sum(qty for arrival, qty in pending if arrival <= day)
+        pending = [(arrival, qty) for arrival, qty in pending if arrival > day]
+        lead = int(supplier["Primary Lead Time"])
+        prediction = max(float(row["prediction"]), 0.0)
+        position = on_hand + sum(qty for _, qty in pending)
+        threshold = prediction * lead + 1.65 * row["rolling_std_7"] * math.sqrt(lead) if dynamic else 80.0
+        # Both policies count outstanding orders to avoid duplicate replenishment.
+        if position < threshold:
+            dos = on_hand / prediction if prediction > 0 else float("inf")
+            express = dynamic and dos <= lead
+            arrival_lead = int(supplier["Express Lead Time"]) if express else lead
+            # Common order-up-to sizing isolates the reorder and supplier policy.
+            target = row["rolling_mean_7"] * (lead + 7)
+            quantity = max(int(supplier["MOQ"]), math.ceil(target - position))
+            pending.append((day + arrival_lead, quantity))
+            orders += 1
+            switches += int(express)
+        demand = max(float(row["Units Sold"]), 0.0)
+        lost = max(demand - on_hand, 0.0)
+        stockout_days += int(lost > 0)
+        lost_units += lost
+        on_hand = max(on_hand - demand, 0.0)
+    return {"stockout_sku_days": stockout_days, "lost_units": lost_units,
+            "express_switch_count": switches, "orders": orders}
+
+
+def main():
+    bundle = joblib.load(ROOT / "ml/forecaster_model.pkl")
+    _, test = load_split()
+    test["prediction"] = np.maximum(bundle["model"].predict(encode(test, bundle["encoder"])), 0)
+    suppliers = pd.read_csv(ROOT / "data/suppliers.csv").set_index("Product ID")
+    totals = {strategy: dict(stockout_sku_days=0, lost_units=0.0, express_switch_count=0, orders=0)
+              for strategy in ["Strategy A", "Strategy B"]}
+    per_sku = {}
+    for product, history in test.groupby("Product ID"):
+        per_sku[product] = {}
+        for strategy in totals:
+            result = simulate(history.sort_values("Date"), suppliers.loc[product], strategy == "Strategy B")
+            per_sku[product][strategy] = result
+            for key, value in result.items():
+                totals[strategy][key] += value
+    baseline = totals["Strategy A"]["stockout_sku_days"]
+    report = {
+        "window_start": str(test["Date"].min().date()), "window_end": str(test["Date"].max().date()),
+        "sku_count": int(test["Product ID"].nunique()), "simulated_sku_days": len(test),
+        "stockout_sku_days_reduction_percent": 100 * (baseline - totals["Strategy B"]["stockout_sku_days"]) / baseline if baseline else None,
+        "express_switch_count": totals["Strategy B"]["express_switch_count"],
+        "strategies": totals, "per_sku": per_sku,
+        "assumptions": [
+            "Start each SKU with its first held-out Inventory Level, identical for both policies; no opening inbound orders.",
+            "Receive orders at day start, review inventory position before demand, then fulfill Units Sold; unmet demand is lost sales.",
+            "One review per day. Static reorder: inventory position < 80. Dynamic reorder: position < predicted_daily * primary_lead + 1.65 * rolling_std_7 * sqrt(primary_lead).",
+            "Dynamic orders use express when on-hand / predicted_daily <= primary_lead; zero prediction gives infinite DOS.",
+            "Both policies order max(MOQ, ceil(prior 7-day mean * (primary_lead + 7) - inventory position)). Arrivals use supplier calendar-day lead times.",
+            "Predictions are rolling one-day-ahead with observed prior-day demand; no retraining during holdout. Expiry, costs and capacity are not simulated.",
+            "Stockout SKU-day means strictly positive unmet demand; reduction is null when baseline stockouts are zero.",
+            "Simulation only; no purchase orders or email alerts are generated.",
+        ],
+    }
+    (ROOT / "ml/backtest_summary.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps({key: value for key, value in report.items() if key != "per_sku"}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

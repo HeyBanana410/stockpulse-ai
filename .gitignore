@@ -1,0 +1,6 @@
+.venv/
+.env
+**/.env
+__pycache__/
+**/__pycache__/
+data/retail_store_inventory.csv

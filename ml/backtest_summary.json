@@ -1,0 +1,314 @@
+{
+  "window_start": "2023-12-03",
+  "window_end": "2024-01-01",
+  "sku_count": 20,
+  "simulated_sku_days": 600,
+  "stockout_sku_days_reduction_percent": 91.73913043478261,
+  "express_switch_count": 61,
+  "strategies": {
+    "Strategy A": {
+      "stockout_sku_days": 230,
+      "lost_units": 31764.0,
+      "express_switch_count": 0,
+      "orders": 40
+    },
+    "Strategy B": {
+      "stockout_sku_days": 19,
+      "lost_units": 1938.0,
+      "express_switch_count": 61,
+      "orders": 131
+    }
+  },
+  "per_sku": {
+    "P0001": {
+      "Strategy A": {
+        "stockout_sku_days": 9,
+        "lost_units": 1557.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 1,
+        "lost_units": 77.0,
+        "express_switch_count": 1,
+        "orders": 5
+      }
+    },
+    "P0002": {
+      "Strategy A": {
+        "stockout_sku_days": 9,
+        "lost_units": 932.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 2,
+        "lost_units": 214.0,
+        "express_switch_count": 3,
+        "orders": 6
+      }
+    },
+    "P0003": {
+      "Strategy A": {
+        "stockout_sku_days": 12,
+        "lost_units": 1860.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 1,
+        "lost_units": 283.0,
+        "express_switch_count": 3,
+        "orders": 7
+      }
+    },
+    "P0004": {
+      "Strategy A": {
+        "stockout_sku_days": 14,
+        "lost_units": 2548.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 4,
+        "orders": 7
+      }
+    },
+    "P0005": {
+      "Strategy A": {
+        "stockout_sku_days": 14,
+        "lost_units": 2129.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 3,
+        "lost_units": 276.0,
+        "express_switch_count": 3,
+        "orders": 5
+      }
+    },
+    "P0006": {
+      "Strategy A": {
+        "stockout_sku_days": 10,
+        "lost_units": 1091.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 2,
+        "orders": 8
+      }
+    },
+    "P0007": {
+      "Strategy A": {
+        "stockout_sku_days": 15,
+        "lost_units": 2179.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 1,
+        "lost_units": 129.0,
+        "express_switch_count": 2,
+        "orders": 5
+      }
+    },
+    "P0008": {
+      "Strategy A": {
+        "stockout_sku_days": 11,
+        "lost_units": 1043.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 3,
+        "orders": 7
+      }
+    },
+    "P0009": {
+      "Strategy A": {
+        "stockout_sku_days": 13,
+        "lost_units": 2109.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 2,
+        "lost_units": 265.0,
+        "express_switch_count": 3,
+        "orders": 6
+      }
+    },
+    "P0010": {
+      "Strategy A": {
+        "stockout_sku_days": 7,
+        "lost_units": 603.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 2,
+        "orders": 4
+      }
+    },
+    "P0011": {
+      "Strategy A": {
+        "stockout_sku_days": 15,
+        "lost_units": 2643.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 3,
+        "orders": 6
+      }
+    },
+    "P0012": {
+      "Strategy A": {
+        "stockout_sku_days": 14,
+        "lost_units": 2379.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 6,
+        "orders": 11
+      }
+    },
+    "P0013": {
+      "Strategy A": {
+        "stockout_sku_days": 12,
+        "lost_units": 1538.0,
+        "express_switch_count": 0,
+        "orders": 3
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 5,
+        "orders": 7
+      }
+    },
+    "P0014": {
+      "Strategy A": {
+        "stockout_sku_days": 13,
+        "lost_units": 1895.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 1,
+        "lost_units": 2.0,
+        "express_switch_count": 2,
+        "orders": 5
+      }
+    },
+    "P0015": {
+      "Strategy A": {
+        "stockout_sku_days": 6,
+        "lost_units": 484.0,
+        "express_switch_count": 0,
+        "orders": 1
+      },
+      "Strategy B": {
+        "stockout_sku_days": 1,
+        "lost_units": 27.0,
+        "express_switch_count": 2,
+        "orders": 6
+      }
+    },
+    "P0016": {
+      "Strategy A": {
+        "stockout_sku_days": 16,
+        "lost_units": 1787.0,
+        "express_switch_count": 0,
+        "orders": 3
+      },
+      "Strategy B": {
+        "stockout_sku_days": 2,
+        "lost_units": 149.0,
+        "express_switch_count": 5,
+        "orders": 9
+      }
+    },
+    "P0017": {
+      "Strategy A": {
+        "stockout_sku_days": 9,
+        "lost_units": 923.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 1,
+        "lost_units": 50.0,
+        "express_switch_count": 2,
+        "orders": 6
+      }
+    },
+    "P0018": {
+      "Strategy A": {
+        "stockout_sku_days": 8,
+        "lost_units": 1135.0,
+        "express_switch_count": 0,
+        "orders": 1
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 4,
+        "orders": 9
+      }
+    },
+    "P0019": {
+      "Strategy A": {
+        "stockout_sku_days": 9,
+        "lost_units": 1151.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 0,
+        "lost_units": 0.0,
+        "express_switch_count": 3,
+        "orders": 6
+      }
+    },
+    "P0020": {
+      "Strategy A": {
+        "stockout_sku_days": 14,
+        "lost_units": 1778.0,
+        "express_switch_count": 0,
+        "orders": 2
+      },
+      "Strategy B": {
+        "stockout_sku_days": 4,
+        "lost_units": 466.0,
+        "express_switch_count": 3,
+        "orders": 6
+      }
+    }
+  },
+  "assumptions": [
+    "Start each SKU with its first held-out Inventory Level, identical for both policies; no opening inbound orders.",
+    "Receive orders at day start, review inventory position before demand, then fulfill Units Sold; unmet demand is lost sales.",
+    "One review per day. Static reorder: inventory position < 80. Dynamic reorder: position < predicted_daily * primary_lead + 1.65 * rolling_std_7 * sqrt(primary_lead).",
+    "Dynamic orders use express when on-hand / predicted_daily <= primary_lead; zero prediction gives infinite DOS.",
+    "Both policies order max(MOQ, ceil(prior 7-day mean * (primary_lead + 7) - inventory position)). Arrivals use supplier calendar-day lead times.",
+    "Predictions are rolling one-day-ahead with observed prior-day demand; no retraining during holdout. Expiry, costs and capacity are not simulated.",
+    "Stockout SKU-day means strictly positive unmet demand; reduction is null when baseline stockouts are zero.",
+    "Simulation only; no purchase orders or email alerts are generated."
+  ]
+}
