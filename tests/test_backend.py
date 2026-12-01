@@ -131,7 +131,7 @@ def test_orchestrator_trace(monkeypatch):
         assert result["summary"] == response.text
         assert result["trace"][0].startswith("TOOL CALL ->")
         assert result["trace"][1].startswith("TOOL RESULT <-")
-        assert generate.call_args.kwargs["model"] == "gemini-2.5-flash"
+        assert generate.call_args.kwargs["model"] == "gemini-3.8-flash"
 
 
 def test_invalid_inputs_and_missing_key():

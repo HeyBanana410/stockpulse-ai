@@ -70,7 +70,7 @@ def run_inventory_agent(prompt: str) -> dict:
         raise ValueError("GEMINI_API_KEY must be configured in .env")
     with genai.Client(api_key=key) as client:
         response = client.models.generate_content(
-            model="gemini-2.5-flash", contents=prompt,
+            model="gemini-3.8-flash", contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=0.2, system_instruction=SYSTEM_INSTRUCTION, tools=TOOLS,
                 automatic_function_calling=types.AutomaticFunctionCallingConfig(
