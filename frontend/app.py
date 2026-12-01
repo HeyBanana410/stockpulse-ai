@@ -7,6 +7,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import json
+import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from threading import RLock
@@ -14,6 +15,31 @@ from threading import RLock
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+SECRET_ENV_KEYS = (
+    "GEMINI_API_KEY",
+    "DEMO_RECIPIENT_EMAIL",
+    "SMTP_SENDER_EMAIL",
+    "SMTP_APP_PASSWORD",
+)
+
+
+def load_streamlit_secrets():
+    """Load configured Streamlit secrets when the project has no .env file."""
+    if (PROJECT_ROOT / ".env").exists():
+        return
+    try:
+        secrets = st.secrets
+        for key in SECRET_ENV_KEYS:
+            value = secrets.get(key)
+            if value is not None:
+                os.environ.setdefault(key, str(value))
+    except Exception:
+        # Streamlit raises when no secrets file or deployed secrets are configured.
+        return
+
+
+load_streamlit_secrets()
 
 from backend import inventory_tools as inventory
 from backend.agent_orchestrator import run_stockpulse_agent
@@ -46,7 +72,7 @@ def bound_simulation():
 
 
 def execute_agent(prompt):
-    """Store the latest result and conversation without exposing API errors or secrets."""
+    """Store the latest result and conversation with actionable error details."""
     st.session_state.chat_history.append({"role": "user", "content": prompt})
     try:
         with st.spinner("The agent is checking inventory and procurement options..."):
@@ -55,8 +81,12 @@ def execute_agent(prompt):
         st.session_state.latest_trace = result.get("trace", [])
         st.session_state.agent_error = ""
         st.session_state.chat_history.append({"role": "assistant", "content": result.get("summary", "")})
-    except Exception:
-        st.session_state.agent_error = "The agent request could not complete. Check GEMINI_API_KEY in the root .env and network access. Completed tool actions, if any, remain in the queue."
+    except Exception as exc:
+        st.session_state.agent_error = (
+            "The agent request could not complete. Check GEMINI_API_KEY in the root .env "
+            "or Streamlit secrets and network access. Completed tool actions, if any, "
+            f"remain in the queue. Error: {exc}"
+        )
         st.session_state.latest_trace = []
     st.rerun()
 

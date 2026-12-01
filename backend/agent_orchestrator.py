@@ -3,14 +3,41 @@ import json
 import os
 from pathlib import Path
 
+import streamlit as st
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
+SECRET_ENV_KEYS = (
+    "GEMINI_API_KEY",
+    "DEMO_RECIPIENT_EMAIL",
+    "SMTP_SENDER_EMAIL",
+    "SMTP_APP_PASSWORD",
+)
+
+
+def load_streamlit_secrets():
+    """Load configured Streamlit secrets when the project has no .env file."""
+    if ENV_FILE.exists():
+        return
+    try:
+        secrets = st.secrets
+        for key in SECRET_ENV_KEYS:
+            value = secrets.get(key)
+            if value is not None:
+                os.environ.setdefault(key, str(value))
+    except Exception:
+        # Streamlit raises when no secrets file or deployed secrets are configured.
+        return
+
+
+load_streamlit_secrets()
+load_dotenv(ENV_FILE, override=False)
+
 from backend.inventory_tools import (forecast_sku_demand, evaluate_stockout_risk,
                                      detect_shrinkage_anomaly, draft_purchase_order, send_stockout_email)
-
-load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 TOOLS = [forecast_sku_demand, evaluate_stockout_risk, detect_shrinkage_anomaly,
          draft_purchase_order, send_stockout_email]
 SYSTEM_INSTRUCTION = """You are StockPulse AI, an inventory agent for Store S001.
