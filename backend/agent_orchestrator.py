@@ -38,6 +38,9 @@ load_dotenv(ENV_FILE, override=False)
 
 from backend.inventory_tools import (forecast_sku_demand, evaluate_stockout_risk,
                                      detect_shrinkage_anomaly, draft_purchase_order, send_stockout_email)
+
+MODEL_ID = "gemini-3.8-flash"
+FALLBACK_MODEL_ID = "gemini-3-flash-preview"
 TOOLS = [forecast_sku_demand, evaluate_stockout_risk, detect_shrinkage_anomaly,
          draft_purchase_order, send_stockout_email]
 SYSTEM_INSTRUCTION = """You are StockPulse AI, an inventory agent for Store S001.
@@ -61,6 +64,14 @@ Do not invent tool results. Summarize risk, anomaly, supplier, PO status and ale
 """
 
 
+def _is_model_not_found(exc: Exception) -> bool:
+    """Return whether the Gemini API rejected the requested model with a 404."""
+    message = str(exc).upper()
+    status = str(getattr(exc, "status", "")).upper()
+    code = str(getattr(exc, "code", ""))
+    return ("404" in message or code == "404") and "NOT_FOUND" in f"{message} {status}"
+
+
 def run_inventory_agent(prompt: str) -> dict:
     """Run the inventory workflow and return its English summary and tool trace."""
     if not prompt.strip():
@@ -69,12 +80,18 @@ def run_inventory_agent(prompt: str) -> dict:
     if not key:
         raise ValueError("GEMINI_API_KEY must be configured in .env")
     with genai.Client(api_key=key) as client:
-        response = client.models.generate_content(
-            model="gemini-3.8-flash", contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.2, system_instruction=SYSTEM_INSTRUCTION, tools=TOOLS,
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(
-                    disable=False, maximum_remote_calls=30, ignore_call_history=False)))
+        config = types.GenerateContentConfig(
+            temperature=0.2, system_instruction=SYSTEM_INSTRUCTION, tools=TOOLS,
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                disable=False, maximum_remote_calls=30, ignore_call_history=False))
+        try:
+            response = client.models.generate_content(
+                model=MODEL_ID, contents=prompt, config=config)
+        except Exception as exc:
+            if not _is_model_not_found(exc):
+                raise
+            response = client.models.generate_content(
+                model=FALLBACK_MODEL_ID, contents=prompt, config=config)
     trace = []
     for content in response.automatic_function_calling_history or []:
         for part in content.parts or []:
