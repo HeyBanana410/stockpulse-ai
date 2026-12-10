@@ -163,25 +163,36 @@ class DataManager:
                 raise
             return json.loads(repaired, strict=False)
 
-    def _spreadsheet(self, sheet_url):
-        credential = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
-        if not credential:
-            try:
-                import streamlit as st
-                credential = st.secrets.get("GOOGLE_SERVICE_ACCOUNT_JSON")
-            except Exception: pass
-        if not credential: raise ValueError("GOOGLE_SERVICE_ACCOUNT_JSON is required for private Google Sheets access")
-        import gspread
-        from google.oauth2.service_account import Credentials
-        if isinstance(credential, Mapping):
-            info = dict(credential)
+    def _service_account_info(self):
+        import streamlit as st
+
+        try:
+            section = st.secrets["gcp_service_account"]
+        except KeyError:
+            credential = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON") or st.secrets.get("GOOGLE_SERVICE_ACCOUNT_JSON")
+        except FileNotFoundError as exc:
+            # Streamlit also uses this exception for malformed secrets files.
+            if exc.__cause__ is not None:
+                raise
+            credential = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
         else:
-            raw_json = credential
-            if not raw_json.lstrip().startswith("{"):
-                raw_json = Path(raw_json).read_text(encoding="utf-8")
-            info = self._parse_service_account_json(raw_json)
-        creds = Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/spreadsheets"])
-        client = gspread.authorize(creds)
+            return dict(section)
+
+        if not credential:
+            raise ValueError("Configure [gcp_service_account] or GOOGLE_SERVICE_ACCOUNT_JSON for private Google Sheets access")
+        if isinstance(credential, Mapping):
+            return dict(credential)
+        raw_json = credential
+        if not raw_json.lstrip().startswith("{"):
+            raw_json = Path(raw_json).read_text(encoding="utf-8")
+        return self._parse_service_account_json(raw_json)
+
+    def _spreadsheet(self, sheet_url):
+        import gspread
+
+        client = gspread.service_account_from_dict(
+            self._service_account_info(), scopes=["https://www.googleapis.com/auth/spreadsheets"]
+        )
         client.set_timeout(20)
         return client.open_by_key(self._sheet_id(sheet_url))
 
