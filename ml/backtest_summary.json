@@ -1,22 +1,45 @@
 {
+  "label": "90-Day Simulated Holdout Result (Single Store S001, 20 SKUs)",
   "window_start": "2023-10-04",
   "window_end": "2024-01-01",
   "sku_count": 20,
   "simulated_sku_days": 1800,
   "stockout_sku_days_reduction_percent": 95.76988155668359,
   "express_switch_count": 151,
+  "economics": {
+    "wholesale_unit_cost_assumption": "0.60 * dataset Price",
+    "express_surcharge_assumption": "+15% of wholesale unit cost on express orders",
+    "order_processing_fee_rm": 15.0,
+    "strategy_a_total_procurement_spend_rm": 6114962.7,
+    "strategy_b_total_procurement_spend_rm": 9604079.3949,
+    "strategy_a_regular_wholesale_spend_rm": 6113432.7,
+    "strategy_b_regular_wholesale_spend_rm": 8942486.706,
+    "strategy_b_express_surcharge_rm": 656132.6889000001,
+    "incremental_procurement_cost_strategy_b_over_a_rm": 3489116.6948999995,
+    "estimated_gross_margin_preserved_from_prevented_lost_sales_rm": 1736634.1280000003,
+    "net_simulated_economic_benefit_rm": -1752482.5668999993,
+    "gross_margin_assumption": "Prevented lost units * (dataset Price - 0.60 * Price); sales are valued at retail Price."
+  },
   "strategies": {
     "Strategy A": {
       "stockout_sku_days": 591,
       "lost_units": 76529.0,
       "express_switch_count": 0,
-      "orders": 102
+      "orders": 102,
+      "regular_wholesale_spend_rm": 6113432.7,
+      "express_surcharge_rm": 0.0,
+      "order_processing_fees_rm": 1530.0,
+      "total_procurement_spend_rm": 6114962.7
     },
     "Strategy B": {
       "stockout_sku_days": 25,
       "lost_units": 2790.0,
       "express_switch_count": 151,
-      "orders": 364
+      "orders": 364,
+      "regular_wholesale_spend_rm": 8942486.706,
+      "express_surcharge_rm": 656132.6889000001,
+      "order_processing_fees_rm": 5460.0,
+      "total_procurement_spend_rm": 9604079.3949
     }
   },
   "per_sku": {
@@ -25,13 +48,21 @@
         "stockout_sku_days": 27,
         "lost_units": 3479.0,
         "express_switch_count": 0,
-        "orders": 6
+        "orders": 6,
+        "regular_wholesale_spend_rm": 332091.174,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 90.0,
+        "total_procurement_spend_rm": 332181.174
       },
       "Strategy B": {
         "stockout_sku_days": 2,
         "lost_units": 421.0,
         "express_switch_count": 6,
-        "orders": 16
+        "orders": 16,
+        "regular_wholesale_spend_rm": 524507.358,
+        "express_surcharge_rm": 35061.8904,
+        "order_processing_fees_rm": 240.0,
+        "total_procurement_spend_rm": 559809.2484
       }
     },
     "P0002": {
@@ -39,13 +70,21 @@
         "stockout_sku_days": 24,
         "lost_units": 3388.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 225364.77600000004,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 225439.77600000004
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 59.0,
         "express_switch_count": 4,
-        "orders": 15
+        "orders": 15,
+        "regular_wholesale_spend_rm": 440864.96400000004,
+        "express_surcharge_rm": 20289.091499999995,
+        "order_processing_fees_rm": 225.0,
+        "total_procurement_spend_rm": 461379.0555
       }
     },
     "P0003": {
@@ -53,13 +92,21 @@
         "stockout_sku_days": 32,
         "lost_units": 5264.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 187063.704,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 187138.704
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 21.0,
         "express_switch_count": 7,
-        "orders": 20
+        "orders": 20,
+        "regular_wholesale_spend_rm": 425763.97199999995,
+        "express_surcharge_rm": 36236.3544,
+        "order_processing_fees_rm": 300.0,
+        "total_procurement_spend_rm": 462300.32639999996
       }
     },
     "P0004": {
@@ -67,13 +114,21 @@
         "stockout_sku_days": 27,
         "lost_units": 3675.0,
         "express_switch_count": 0,
-        "orders": 4
+        "orders": 4,
+        "regular_wholesale_spend_rm": 414560.37,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 60.0,
+        "total_procurement_spend_rm": 414620.37
       },
       "Strategy B": {
         "stockout_sku_days": 0,
         "lost_units": 0.0,
         "express_switch_count": 9,
-        "orders": 21
+        "orders": 21,
+        "regular_wholesale_spend_rm": 598613.2439999998,
+        "express_surcharge_rm": 54207.0207,
+        "order_processing_fees_rm": 315.0,
+        "total_procurement_spend_rm": 653135.2646999998
       }
     },
     "P0005": {
@@ -81,13 +136,21 @@
         "stockout_sku_days": 40,
         "lost_units": 4642.0,
         "express_switch_count": 0,
-        "orders": 6
+        "orders": 6,
+        "regular_wholesale_spend_rm": 391782.75,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 90.0,
+        "total_procurement_spend_rm": 391872.75
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 75.0,
         "express_switch_count": 10,
-        "orders": 21
+        "orders": 21,
+        "regular_wholesale_spend_rm": 427884.282,
+        "express_surcharge_rm": 30380.103000000003,
+        "order_processing_fees_rm": 315.0,
+        "total_procurement_spend_rm": 458579.385
       }
     },
     "P0006": {
@@ -95,13 +158,21 @@
         "stockout_sku_days": 28,
         "lost_units": 3457.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 270406.338,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 270481.338
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 25.0,
         "express_switch_count": 3,
-        "orders": 14
+        "orders": 14,
+        "regular_wholesale_spend_rm": 290777.214,
+        "express_surcharge_rm": 8581.883399999999,
+        "order_processing_fees_rm": 210.0,
+        "total_procurement_spend_rm": 299569.09739999997
       }
     },
     "P0007": {
@@ -109,13 +180,21 @@
         "stockout_sku_days": 35,
         "lost_units": 4403.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 312845.094,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 312920.094
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 17.0,
         "express_switch_count": 17,
-        "orders": 27
+        "orders": 27,
+        "regular_wholesale_spend_rm": 424365.894,
+        "express_surcharge_rm": 33558.431399999994,
+        "order_processing_fees_rm": 405.0,
+        "total_procurement_spend_rm": 458329.3254
       }
     },
     "P0008": {
@@ -123,13 +202,21 @@
         "stockout_sku_days": 30,
         "lost_units": 3833.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 362025.51,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 362100.51
       },
       "Strategy B": {
         "stockout_sku_days": 3,
         "lost_units": 539.0,
         "express_switch_count": 5,
-        "orders": 17
+        "orders": 17,
+        "regular_wholesale_spend_rm": 424831.18200000003,
+        "express_surcharge_rm": 28004.242499999997,
+        "order_processing_fees_rm": 255.0,
+        "total_procurement_spend_rm": 453090.4245
       }
     },
     "P0009": {
@@ -137,13 +224,21 @@
         "stockout_sku_days": 30,
         "lost_units": 4474.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 176333.328,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 176408.328
       },
       "Strategy B": {
         "stockout_sku_days": 3,
         "lost_units": 607.0,
         "express_switch_count": 5,
-        "orders": 15
+        "orders": 15,
+        "regular_wholesale_spend_rm": 504501.4979999999,
+        "express_surcharge_rm": 27620.205299999998,
+        "order_processing_fees_rm": 225.0,
+        "total_procurement_spend_rm": 532346.7032999999
       }
     },
     "P0010": {
@@ -151,13 +246,21 @@
         "stockout_sku_days": 27,
         "lost_units": 3039.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 256439.60399999993,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 256514.60399999993
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 94.0,
         "express_switch_count": 7,
-        "orders": 17
+        "orders": 17,
+        "regular_wholesale_spend_rm": 454402.3919999999,
+        "express_surcharge_rm": 38315.8251,
+        "order_processing_fees_rm": 255.0,
+        "total_procurement_spend_rm": 492973.2170999999
       }
     },
     "P0011": {
@@ -165,13 +268,21 @@
         "stockout_sku_days": 27,
         "lost_units": 4129.0,
         "express_switch_count": 0,
-        "orders": 4
+        "orders": 4,
+        "regular_wholesale_spend_rm": 223244.964,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 60.0,
+        "total_procurement_spend_rm": 223304.964
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 56.0,
         "express_switch_count": 7,
-        "orders": 14
+        "orders": 14,
+        "regular_wholesale_spend_rm": 379872.75599999994,
+        "express_surcharge_rm": 29621.981699999997,
+        "order_processing_fees_rm": 210.0,
+        "total_procurement_spend_rm": 409704.73769999994
       }
     },
     "P0012": {
@@ -179,13 +290,21 @@
         "stockout_sku_days": 33,
         "lost_units": 3783.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 179321.982,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 179396.982
       },
       "Strategy B": {
         "stockout_sku_days": 0,
         "lost_units": 0.0,
         "express_switch_count": 10,
-        "orders": 22
+        "orders": 22,
+        "regular_wholesale_spend_rm": 344370.73199999996,
+        "express_surcharge_rm": 35891.2215,
+        "order_processing_fees_rm": 330.0,
+        "total_procurement_spend_rm": 380591.95349999995
       }
     },
     "P0013": {
@@ -193,13 +312,21 @@
         "stockout_sku_days": 29,
         "lost_units": 3623.0,
         "express_switch_count": 0,
-        "orders": 6
+        "orders": 6,
+        "regular_wholesale_spend_rm": 205006.38,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 90.0,
+        "total_procurement_spend_rm": 205096.38
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 15.0,
         "express_switch_count": 6,
-        "orders": 15
+        "orders": 15,
+        "regular_wholesale_spend_rm": 371770.67400000006,
+        "express_surcharge_rm": 35549.082899999994,
+        "order_processing_fees_rm": 225.0,
+        "total_procurement_spend_rm": 407544.75690000004
       }
     },
     "P0014": {
@@ -207,13 +334,21 @@
         "stockout_sku_days": 34,
         "lost_units": 4451.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 398822.23799999995,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 398897.23799999995
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 49.0,
         "express_switch_count": 10,
-        "orders": 19
+        "orders": 19,
+        "regular_wholesale_spend_rm": 566570.664,
+        "express_surcharge_rm": 56675.576700000005,
+        "order_processing_fees_rm": 285.0,
+        "total_procurement_spend_rm": 623531.2407
       }
     },
     "P0015": {
@@ -221,13 +356,21 @@
         "stockout_sku_days": 31,
         "lost_units": 3667.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 361715.274,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 361790.274
       },
       "Strategy B": {
         "stockout_sku_days": 2,
         "lost_units": 117.0,
         "express_switch_count": 9,
-        "orders": 17
+        "orders": 17,
+        "regular_wholesale_spend_rm": 505115.316,
+        "express_surcharge_rm": 52127.93159999999,
+        "order_processing_fees_rm": 255.0,
+        "total_procurement_spend_rm": 557498.2476
       }
     },
     "P0016": {
@@ -235,13 +378,21 @@
         "stockout_sku_days": 32,
         "lost_units": 4181.0,
         "express_switch_count": 0,
-        "orders": 6
+        "orders": 6,
+        "regular_wholesale_spend_rm": 388378.5,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 90.0,
+        "total_procurement_spend_rm": 388468.5
       },
       "Strategy B": {
         "stockout_sku_days": 2,
         "lost_units": 218.0,
         "express_switch_count": 7,
-        "orders": 17
+        "orders": 17,
+        "regular_wholesale_spend_rm": 457655.136,
+        "express_surcharge_rm": 26526.9843,
+        "order_processing_fees_rm": 255.0,
+        "total_procurement_spend_rm": 484437.1203
       }
     },
     "P0017": {
@@ -249,13 +400,21 @@
         "stockout_sku_days": 27,
         "lost_units": 3746.0,
         "express_switch_count": 0,
-        "orders": 6
+        "orders": 6,
+        "regular_wholesale_spend_rm": 504099.79199999996,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 90.0,
+        "total_procurement_spend_rm": 504189.79199999996
       },
       "Strategy B": {
         "stockout_sku_days": 2,
         "lost_units": 141.0,
         "express_switch_count": 2,
-        "orders": 16
+        "orders": 16,
+        "regular_wholesale_spend_rm": 509537.664,
+        "express_surcharge_rm": 4299.2082,
+        "order_processing_fees_rm": 240.0,
+        "total_procurement_spend_rm": 514076.8722
       }
     },
     "P0018": {
@@ -263,13 +422,21 @@
         "stockout_sku_days": 28,
         "lost_units": 3437.0,
         "express_switch_count": 0,
-        "orders": 4
+        "orders": 4,
+        "regular_wholesale_spend_rm": 251913.55200000003,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 60.0,
+        "total_procurement_spend_rm": 251973.55200000003
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 212.0,
         "express_switch_count": 10,
-        "orders": 19
+        "orders": 19,
+        "regular_wholesale_spend_rm": 461901.936,
+        "express_surcharge_rm": 41998.5792,
+        "order_processing_fees_rm": 285.0,
+        "total_procurement_spend_rm": 504185.51519999997
       }
     },
     "P0019": {
@@ -277,13 +444,21 @@
         "stockout_sku_days": 21,
         "lost_units": 2677.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 352494.546,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 352569.546
       },
       "Strategy B": {
         "stockout_sku_days": 0,
         "lost_units": 0.0,
         "express_switch_count": 7,
-        "orders": 21
+        "orders": 21,
+        "regular_wholesale_spend_rm": 433559.982,
+        "express_surcharge_rm": 31269.429899999996,
+        "order_processing_fees_rm": 315.0,
+        "total_procurement_spend_rm": 465144.4119
       }
     },
     "P0020": {
@@ -291,13 +466,21 @@
         "stockout_sku_days": 29,
         "lost_units": 3181.0,
         "express_switch_count": 0,
-        "orders": 5
+        "orders": 5,
+        "regular_wholesale_spend_rm": 319522.824,
+        "express_surcharge_rm": 0.0,
+        "order_processing_fees_rm": 75.0,
+        "total_procurement_spend_rm": 319597.824
       },
       "Strategy B": {
         "stockout_sku_days": 1,
         "lost_units": 124.0,
         "express_switch_count": 10,
-        "orders": 21
+        "orders": 21,
+        "regular_wholesale_spend_rm": 395619.84599999996,
+        "express_surcharge_rm": 29917.645200000003,
+        "order_processing_fees_rm": 315.0,
+        "total_procurement_spend_rm": 425852.4912
       }
     }
   },
@@ -307,7 +490,9 @@
     "One review per day. Static reorder: inventory position < 80. Dynamic reorder: position < predicted_daily * primary_lead + 1.65 * rolling_std_7 * sqrt(primary_lead).",
     "Dynamic orders use express when on-hand / predicted_daily <= primary_lead; zero prediction gives infinite DOS.",
     "Both policies order max(MOQ, ceil(prior 7-day mean * (primary_lead + 7) - inventory position)). Arrivals use supplier calendar-day lead times.",
-    "Predictions are rolling one-day-ahead with observed prior-day demand; no retraining during holdout. Expiry, costs and capacity are not simulated.",
+    "Predictions are rolling one-day-ahead with observed prior-day demand; no retraining during holdout.",
+    "Economics use dataset Price as retail price, wholesale cost at 60% of Price, +15% express surcharge on wholesale cost, and RM 15/order processing fee.",
+    "Expiry, warehouse holding cost and shelf capacity are not modeled; simulated margin is not realized profit.",
     "Stockout SKU-day means strictly positive unmet demand; reduction is null when baseline stockouts are zero.",
     "Simulation only; no purchase orders or email alerts are generated."
   ]

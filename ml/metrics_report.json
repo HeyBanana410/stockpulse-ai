@@ -7,16 +7,190 @@
   "test_start": "2023-10-04",
   "test_end": "2024-01-01",
   "evaluation": "Rolling one-day-ahead; observed prior test days update lag features; no fitting on test rows. Calendar, price, promotion, weather and seasonality assumed available at prediction time.",
-  "mape_definition": "Mean absolute percentage error times 100; zero actual demand excluded.",
+  "metric_definitions": {
+    "WAPE_percent": "sum(abs(actual - prediction)) / sum(abs(actual)) * 100",
+    "MASE": "MAE / mean per-SKU training 1-day lag MAE; lower is better and <1 beats this naive scale"
+  },
+  "mase_training_1_day_lag_mae": 120.93826923076924,
   "zero_demand_test_rows": 10,
   "models": {
     "LightGBM": {
       "RMSE": 109.01094753958591,
-      "MAPE_percent": 315.3783270376686
+      "MAE": 89.5445724987388,
+      "WAPE_percent": 65.82438843510269,
+      "MASE": 0.7404155282549453
     },
     "RandomForest": {
       "RMSE": 109.45193604843273,
-      "MAPE_percent": 325.55368331777504
+      "MAE": 90.89094390406578,
+      "WAPE_percent": 66.81410865922243,
+      "MASE": 0.7515482442586603
+    },
+    "Naive Last-Day (Lag-1)": {
+      "RMSE": 152.51673678649172,
+      "MAE": 118.615,
+      "WAPE_percent": 87.19411591740722,
+      "MASE": 0.9807896272573896
+    },
+    "7-Day Rolling Average (MA-7)": {
+      "RMSE": 114.55460085026581,
+      "MAE": 92.95428571428572,
+      "WAPE_percent": 68.33087521469643,
+      "MASE": 0.7686093600108855
     }
-  }
+  },
+  "baseline_comparison": {
+    "Naive Last-Day (Lag-1)": {
+      "LightGBM_MAE_reduction_percent": 24.508221979733754,
+      "LightGBM_RMSE_reduction_percent": 28.52525576114941,
+      "LightGBM_WAPE_reduction_percent": 24.508221979733758
+    },
+    "7-Day Rolling Average (MA-7)": {
+      "LightGBM_MAE_reduction_percent": 3.668161386369399,
+      "LightGBM_RMSE_reduction_percent": 4.839310922069384,
+      "LightGBM_WAPE_reduction_percent": 3.668161386369385
+    }
+  },
+  "high_variance_or_intermittent_skus": [
+    {
+      "sku_id": "P0001",
+      "WAPE_percent": 66.62881726980139,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 109.94282304371512,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0002",
+      "WAPE_percent": 71.75473723158619,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 106.06147275990236,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0003",
+      "WAPE_percent": 68.69607940694632,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 97.79268970316875,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0004",
+      "WAPE_percent": 60.20801892444817,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 111.58820257431972,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0005",
+      "WAPE_percent": 64.3583664528815,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 101.30562871384679,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0006",
+      "WAPE_percent": 65.70784157331688,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 98.55210801738782,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0007",
+      "WAPE_percent": 61.55902032503937,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 89.9101474863342,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0008",
+      "WAPE_percent": 58.85413488589051,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 93.47866111908395,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0009",
+      "WAPE_percent": 56.08614162061299,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 106.61227185161155,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0010",
+      "WAPE_percent": 69.48065473679058,
+      "zero_demand_share_percent": 1.1111111111111112,
+      "median_7_day_demand_std": 104.75867698840855,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0011",
+      "WAPE_percent": 70.27442836415089,
+      "zero_demand_share_percent": 1.1111111111111112,
+      "median_7_day_demand_std": 124.50856066545006,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0012",
+      "WAPE_percent": 69.05819323003709,
+      "zero_demand_share_percent": 2.2222222222222223,
+      "median_7_day_demand_std": 101.75576413375386,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0013",
+      "WAPE_percent": 64.32718278601797,
+      "zero_demand_share_percent": 2.2222222222222223,
+      "median_7_day_demand_std": 102.3332637105056,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0014",
+      "WAPE_percent": 68.01521988129272,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 122.49954596920108,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0015",
+      "WAPE_percent": 68.49552263822459,
+      "zero_demand_share_percent": 1.1111111111111112,
+      "median_7_day_demand_std": 95.40584384445489,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0016",
+      "WAPE_percent": 67.38056423286669,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 112.96583908894229,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0017",
+      "WAPE_percent": 61.65418656234546,
+      "zero_demand_share_percent": 2.2222222222222223,
+      "median_7_day_demand_std": 121.17272570170337,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0018",
+      "WAPE_percent": 68.14068717239728,
+      "zero_demand_share_percent": 1.1111111111111112,
+      "median_7_day_demand_std": 97.2378124727235,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0019",
+      "WAPE_percent": 71.36230809959372,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 103.23025599802362,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    },
+    {
+      "sku_id": "P0020",
+      "WAPE_percent": 68.85447110719373,
+      "zero_demand_share_percent": 0.0,
+      "median_7_day_demand_std": 93.66440538668913,
+      "note": "Elevated error or intermittent/high-variance demand; review forecast with caution."
+    }
+  ]
 }
