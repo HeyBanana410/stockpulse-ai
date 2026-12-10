@@ -359,7 +359,7 @@ def future_estimation(skus, history_data, state, demand_rmse):
     chart.add_scatter(x=forecast["date"], y=(demand - margin).clip(lower=0), mode="lines",
                       line=dict(width=0), showlegend=False, hoverinfo="skip")
     chart.add_scatter(x=forecast["date"], y=demand + margin, mode="lines", line=dict(width=0),
-                      fill="tonexty", fillcolor="rgba(245, 158, 11, 0.14)", name="Approximate demand band", hoverinfo="skip")
+                      fill="tonexty", fillcolor="rgba(245, 158, 11, 0.14)", name="Illustrative Uncertainty Range (±1 RMSE)", hoverinfo="skip")
     chart.add_scatter(x=forecast["date"], y=demand, name="Estimated daily demand", line=dict(color="#F59E0B", dash="dash"))
     chart.add_scatter(x=dates, y=inventory_levels, name="Projected inventory", line=dict(color="#14B8A6", width=3))
     if receipt_dates:

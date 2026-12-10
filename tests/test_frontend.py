@@ -24,10 +24,10 @@ def test_store_switch_keeps_replays_separate(mode):
     app.button(key="advance_day").click().run()
     app.selectbox(key="active_store_id").select("S002").run()
     assert app.session_state["sim_state"]["day_offset"] == 0
-    assert app.dataframe[0].value.loc[0, "stock"] == 70
+    assert app.dataframe[0].value.loc[0, "Current Stock"] == 70
     app.selectbox(key="active_store_id").select("S001").run()
     assert app.session_state["sim_state"]["day_offset"] == 1
-    assert app.dataframe[0].value.loc[0, "stock"] == 10
+    assert app.dataframe[0].value.loc[0, "Current Stock"] == 10
     assert not app.exception
 
 
@@ -51,7 +51,7 @@ def test_dashboard_clock_and_session_isolation():
     app.slider[0].set_value(25).run()
     chart = json.loads(app.get("plotly_chart")[0].proto.spec)
     assert {trace["name"] for trace in chart["data"] if "name" in trace} >= {
-        "Estimated daily demand", "Approximate demand band", "Projected inventory", "Scheduled PO arrivals",
+        "Estimated daily demand", "Illustrative Uncertainty Range (±1 RMSE)", "Projected inventory", "Scheduled PO arrivals",
     }
     app.button(key="fast_forward_30").click().run()
     assert app.session_state["sim_state"]["day_offset"] == 38
@@ -83,7 +83,7 @@ def test_scan_chat_and_demo_alert():
         app.button(key="store_scan").click().run()
         assert agent.call_args.args[0].startswith("Scan SKUs P0001 through P0006")
         assert app.session_state["latest_summary"] == result["summary"]
-        assert len(app.code) == 2
+        assert len(app.session_state["latest_trace"]) == 2
         app.chat_input(key="copilot").set_value("Explain the current stock risk.").run()
         assert agent.call_args.args[0] == "Explain the current stock risk."
     with patch("backend.inventory_tools.send_stockout_email", return_value={"status": "SIMULATED_SENT"}) as send:

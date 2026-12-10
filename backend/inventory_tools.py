@@ -283,11 +283,7 @@ def update_inventory_record(sku_id: str, action_type: str, quantity_delta: int, 
             or the absolute nonnegative count for SET_STOCK.
         note: Manager's reason or reference for the audit log.
     """
-    result = record_stock_adjustment(sku_id, action_type, quantity_delta, note, source="AI_AGENT")
-    manager = active_data_manager()
-    result["persistence_status"] = ("[LIVE GOOGLE SHEET UPDATED]" if manager.mode == "google_sheets" and not manager.replay_local
-                                    else "[SESSION STATE UPDATED — Connect Google Sheet to persist externally]")
-    return result
+    return record_stock_adjustment(sku_id, action_type, quantity_delta, note, source="AI_AGENT")
 
 
 def record_stock_adjustment(sku_id, action_type, quantity_delta, note, *, source):

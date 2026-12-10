@@ -122,7 +122,14 @@ def run_inventory_agent(prompt: str) -> dict:
                 trace.append(f"TOOL CALL -> {call.name}({json.dumps(call.args or {}, ensure_ascii=True, default=str)})")
             if part.function_response:
                 result = part.function_response
-                trace.append(f"TOOL RESULT <- {result.name}: {json.dumps(result.response or {}, ensure_ascii=True, default=str)}")
+                result_payload = result.response or {}
+                if result.name == "update_inventory_record":
+                    result_payload = dict(result_payload)
+                    result_payload["persistence_status"] = (
+                        "[LIVE GOOGLE SHEET UPDATED]" if manager.mode == "google_sheets" and not manager.replay_local
+                        else "[SESSION STATE UPDATED — Connect Google Sheet to persist externally]"
+                    )
+                trace.append(f"TOOL RESULT <- {result.name}: {json.dumps(result_payload, ensure_ascii=True, default=str)}")
     return {"summary": response.text or "", "trace": trace,
             "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens,
                       "total_tokens": input_tokens + output_tokens,
