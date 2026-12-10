@@ -42,6 +42,9 @@ from backend.inventory_tools import (active_data_manager, forecast_sku_demand, e
 
 MODEL_ID = "gemini-3.8-flash"
 FALLBACK_MODEL_ID = "gemini-3-flash-preview"
+# Illustrative rates used only for the demo estimator; update to the active Gemini price sheet as needed.
+TOKEN_PRICE_USD_PER_MILLION = {"input": 0.10, "output": 0.40}
+USD_TO_MYR_ASSUMPTION = 4.50
 TOOLS = [forecast_sku_demand, evaluate_stockout_risk, detect_shrinkage_anomaly,
          draft_purchase_order, send_stockout_email, update_inventory_record]
 SYSTEM_INSTRUCTION = """You are StockPulse AI, an inventory agent for the active dataset.
@@ -96,14 +99,21 @@ def run_inventory_agent(prompt: str) -> dict:
             temperature=0.2, system_instruction=SYSTEM_INSTRUCTION, tools=TOOLS,
             automatic_function_calling=types.AutomaticFunctionCallingConfig(
                 disable=False, maximum_remote_calls=30, ignore_call_history=False))
+        used_model = MODEL_ID
         try:
             response = client.models.generate_content(
                 model=MODEL_ID, contents=prompt, config=config)
         except Exception as exc:
             if not _is_model_not_found(exc):
                 raise
+            used_model = FALLBACK_MODEL_ID
             response = client.models.generate_content(
                 model=FALLBACK_MODEL_ID, contents=prompt, config=config)
+    usage = getattr(response, "usage_metadata", None)
+    input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+    output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+    estimated_cost_usd = (input_tokens * TOKEN_PRICE_USD_PER_MILLION["input"] +
+                          output_tokens * TOKEN_PRICE_USD_PER_MILLION["output"]) / 1_000_000
     trace = []
     for content in response.automatic_function_calling_history or []:
         for part in content.parts or []:
@@ -113,7 +123,13 @@ def run_inventory_agent(prompt: str) -> dict:
             if part.function_response:
                 result = part.function_response
                 trace.append(f"TOOL RESULT <- {result.name}: {json.dumps(result.response or {}, ensure_ascii=True, default=str)}")
-    return {"summary": response.text or "", "trace": trace}
+    return {"summary": response.text or "", "trace": trace,
+            "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens,
+                      "total_tokens": input_tokens + output_tokens,
+                      "estimated_cost_usd": estimated_cost_usd,
+                      "estimated_cost_myr": estimated_cost_usd * USD_TO_MYR_ASSUMPTION,
+                      "model": used_model,
+                      "pricing_assumption": "Illustrative USD per million tokens: input $0.10, output $0.40; USD/MYR 4.50. Verify against your active Gemini model pricing."}}
 
 
 # Public dashboard entry point; retain the original name for existing callers.

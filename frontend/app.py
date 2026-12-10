@@ -64,6 +64,7 @@ def inject_theme():
     .hero {display:flex;justify-content:space-between;align-items:center;gap:24px;margin:4px 0 18px}
     .hero h1 {font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;margin:0}
     .live-pill {white-space:nowrap;border:1px solid #14532D;background:#052E24;color:#86EFAC;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700}
+    .sandbox-pill {white-space:nowrap;border:1px solid #1D4ED8;background:#172554;color:#BFDBFE;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700}
     .section-label {color:#94A3B8;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 12px}
     .kpi-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:10px 0 20px}
     .kpi-card {border:1px solid;border-radius:14px;padding:18px 20px;min-height:122px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
@@ -129,6 +130,7 @@ def execute_agent(prompt):
             result = run_stockpulse_agent(prompt)
         st.session_state.latest_summary = result.get("summary", "")
         st.session_state.latest_trace = result.get("trace", [])
+        st.session_state.latest_usage = result.get("usage")
         st.session_state.agent_error = ""
         st.session_state.chat_history.append({"role": "assistant", "content": result.get("summary", "")})
     except Exception as exc:
@@ -183,14 +185,25 @@ def report_metrics():
         baseline, dynamic = st.columns(2)
         baseline.metric("Static policy stockout SKU-days", backtest["strategies"]["Strategy A"]["stockout_sku_days"])
         dynamic.metric("StockPulse AI stockout SKU-days", backtest["strategies"]["Strategy B"]["stockout_sku_days"])
-        columns = st.columns(4)
-        for index, model in enumerate(["LightGBM", "RandomForest"]):
-            values = metrics["models"][model]
-            label = "LightGBM" if index == 0 else "Random Forest"
-            columns[index * 2].metric(f"{label} RMSE", f"{values['RMSE']:.2f}")
-            mape = values["MAPE_percent"]
-            columns[index * 2 + 1].metric(f"{label} MAPE", f"{mape:.2f}%" if mape is not None else "N/A")
-        st.caption(f"Held-out evaluation: {backtest['window_start']} to {backtest['window_end']}. MAPE excludes zero-demand observations. Backtest assumes calendar-day arrivals and does not model expiry or procurement costs.")
+        st.markdown("#### Forecast model and baseline comparison")
+        comparison = pd.DataFrame(metrics["models"]).T.rename_axis("Model").reset_index()
+        st.dataframe(comparison.style.format({"RMSE":"{:.2f}", "MAE":"{:.2f}", "WAPE_percent":"{:.2f}%", "MASE":"{:.3f}"}), hide_index=True, width="stretch")
+        st.caption("Lower is better. MASE is scaled by the training set's per-SKU 1-day lag MAE; MASE below 1 beats that naive scale.")
+        for baseline_name, deltas in metrics.get("baseline_comparison", {}).items():
+            mae_delta = deltas.get("LightGBM_MAE_reduction_percent")
+            st.write(f"LightGBM MAE reduction vs {baseline_name}: **{mae_delta:+.2f}%**" if mae_delta is not None else f"LightGBM comparison vs {baseline_name}: unavailable")
+        cautions = metrics.get("high_variance_or_intermittent_skus", [])
+        if cautions:
+            st.warning("Elevated error remains for high-variance or intermittent SKUs; review forecasts before ordering: " + ", ".join(f"{item['sku_id']} (WAPE {item['WAPE_percent']:.1f}%{', intermittent' if item['zero_demand_share_percent'] >= 10 else ''})" for item in cautions))
+        economics = backtest.get("economics", {})
+        st.markdown("#### 90-Day Simulated Holdout Result (Single Store S001, 20 SKUs)")
+        if economics:
+            eco = st.columns(3)
+            eco[0].metric("Strategy A procurement spend", f"RM {economics['strategy_a_total_procurement_spend_rm']:,.2f}")
+            eco[1].metric("Strategy B procurement spend", f"RM {economics['strategy_b_total_procurement_spend_rm']:,.2f}")
+            eco[2].metric("Incremental Strategy B cost", f"RM {economics['incremental_procurement_cost_strategy_b_over_a_rm']:,.2f}")
+            st.write(f"Estimated gross margin preserved: **RM {economics['estimated_gross_margin_preserved_from_prevented_lost_sales_rm']:,.2f}** · Net simulated economic benefit: **RM {economics['net_simulated_economic_benefit_rm']:,.2f}**")
+        st.caption(f"Held-out evaluation: {backtest['window_start']} to {backtest['window_end']}. Assumptions: wholesale = 60% of Price, express surcharge = 15% of wholesale, RM 15/order. Limitations: expiry, warehouse holding cost, and shelf capacity are not modeled.")
         return metrics["models"]["LightGBM"]["RMSE"]
     except (OSError, ValueError, KeyError, TypeError):
         st.warning("Benchmark reports are missing or invalid. Run the ML pipeline to refresh them.")
@@ -309,7 +322,7 @@ def future_estimation(skus, history_data, state, demand_rmse):
     demand = forecast["predicted_units"] * multiplier
     # Approximate daily prediction uncertainty using the held-out one-day error.
     uncertainty = demand_rmse if demand_rmse is not None else history["Units Sold"].std(ddof=0)
-    margin = 1.96 * (0 if pd.isna(uncertainty) else uncertainty) * multiplier
+    margin = (0 if pd.isna(uncertainty) else uncertainty) * multiplier
     opening_stock = stock = inventory.current_inventory(sku)
     deliveries = {}
     for po in state["in_transit_pos"]:
@@ -365,19 +378,27 @@ def future_estimation(skus, history_data, state, demand_rmse):
     chart.update_yaxes(rangemode="tozero")
     st.plotly_chart(chart, width="stretch")
     st.caption("The projection starts at the selected day's opening stock. Scheduled deliveries arrive before daily demand. "
-               "The shaded band shows approximate daily uncertainty and uses the backtest error when available.")
+               "Shaded band: Illustrative Uncertainty Range (±1 RMSE), not a calibrated confidence interval.")
+    day14 = float(demand.iloc[:14].sum())
+    st.warning(f"Replenishment urgency: this SKU's projected 14-day cumulative demand is {day14:,.0f} units versus {opening_stock:,.0f} units of opening stock. For scale, ~133 units/day implies ~1,864 units over 14 days, far above 162 units of stock. Plan replenishment against lead time.")
 
 
 def main():
     inject_theme()
     with bound_simulation() as SIM_STATE:
-        for key, default in {"latest_summary": "No agent scan has run yet.", "latest_trace": [],
+        for key, default in {"latest_summary": "No agent scan has run yet.", "latest_trace": [], "latest_usage": None,
                              "chat_history": [], "agent_error": "", "queue_notice": ""}.items():
             st.session_state.setdefault(key, default)
         manager = inventory.active_data_manager()
         source_label = "Kaggle S001" if manager.mode == "kaggle" else "Google Sheets" if manager.mode == "google_sheets" else "Custom dataset"
         st.markdown('<div class="eyebrow">XMUM AI AGENT INNOVATION COMPETITION 2026 • Administrative Workflow Automation</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="hero"><h1>{PAGE_TITLE}</h1><div class="live-pill">● Live Connected &nbsp;·&nbsp; {source_label} &nbsp;·&nbsp; Store {manager.store_id} | {inventory.active_history()["Product ID"].nunique()} SKUs</div></div>', unsafe_allow_html=True)
+        is_live_sheet = manager.mode == "google_sheets" and not manager.replay_local
+        mode_text = "● Live Google Sheets Synced" if is_live_sheet else "● Simulation Sandbox Mode (Local Session)"
+        mode_style = "live-pill" if is_live_sheet else "sandbox-pill"
+        active_skus = inventory.active_history()["Product ID"].nunique()
+        active_store_id = manager.store_id or ("S001" if manager.mode == "kaggle" else None)
+        store_label = f"Store {active_store_id} ({active_skus} SKUs)" if active_store_id else f"{source_label} ({active_skus} SKUs)"
+        st.markdown(f'<div class="hero"><h1>{PAGE_TITLE}</h1><div class="{mode_style}">{mode_text} &nbsp;·&nbsp; {source_label} &nbsp;·&nbsp; {store_label}</div></div>', unsafe_allow_html=True)
         st.caption("Human approval is required for every purchase order.")
         dates = sorted(inventory.TEST_DATA["Date"].unique())
         with st.sidebar:
@@ -387,6 +408,21 @@ def main():
             with st.container(border=True):
                 st.markdown('<p class="section-label">KAGGLE REPLAY CLOCK</p>', unsafe_allow_html=True)
                 replay_clock(SIM_STATE, dates)
+            with st.container(border=True):
+                st.markdown('<p class="section-label">DEMO CONTROLS</p>', unsafe_allow_html=True)
+                scan_after_reset = st.checkbox("Run a pre-populated quick scan after reset", value=True, key="reset_quick_scan")
+                if st.button("Reset Demo to Clean State", type="primary", key="reset_demo"):
+                    inventory.reset_simulation_to_day_1()
+                    st.session_state.latest_summary = "Demo reset to Day 1."
+                    st.session_state.latest_trace = []
+                    st.session_state.latest_usage = None
+                    st.session_state.chat_history = []
+                    st.session_state.agent_error = ""
+                    st.session_state.queue_notice = ""
+                    st.session_state.pop("alert_result", None)
+                    if scan_after_reset:
+                        execute_agent(SCAN_PROMPT)
+                    st.rerun()
             with st.container(border=True):
                 st.markdown('<p class="section-label">LIVE AGENT REASONING TRACE</p>', unsafe_allow_html=True)
                 st.markdown('<span class="live-pill">● Active Agent</span>', unsafe_allow_html=True)
@@ -403,6 +439,9 @@ def main():
                     trace = "\n".join(str(item) for item in st.session_state.latest_trace)
                     trace = trace.replace("[TOOL CALL]", '<span class="tool">[TOOL CALL]</span>').replace("[REASONING]", '<span class="reason">[REASONING]</span>')
                     st.markdown(f'<div class="terminal">{trace}</div>', unsafe_allow_html=True)
+                if st.session_state.latest_usage:
+                    usage = st.session_state.latest_usage
+                    st.caption(f"Measured Gemini usage ({usage.get('model','') }): {usage['input_tokens']:,} input + {usage['output_tokens']:,} output = {usage['total_tokens']:,} tokens. Estimated cost: USD ${usage['estimated_cost_usd']:.6f} / MYR RM {usage['estimated_cost_myr']:.6f}. {usage['pricing_assumption']}")
 
         if st.session_state.agent_error:
             st.error(st.session_state.agent_error)
@@ -432,7 +471,8 @@ def main():
                 action_type = st.selectbox("Stock action", STOCK_ACTIONS)
                 quantity = st.number_input("Quantity (negative for sales or shrinkage)", value=0, step=1)
                 note = st.text_input("Audit note")
-                if st.form_submit_button("Save stock adjustment", disabled=manager.mode == "public_csv"):
+                update_label = "[LIVE GOOGLE SHEET UPDATED] Save stock adjustment" if is_live_sheet else "[SESSION STATE UPDATED — Connect Google Sheet to persist externally] Save stock adjustment"
+                if st.form_submit_button(update_label, disabled=manager.mode == "public_csv"):
                     try:
                         inventory.record_stock_adjustment(sku_id, action_type, quantity, note, source="HUMAN_MANAGER")
                     except Exception as exc:
@@ -455,7 +495,8 @@ def main():
 
         with tabs[2]:
             st.markdown('<div class="content-panel">', unsafe_allow_html=True)
-            st.caption("Only a human can approve or reject a draft. Dispatch is simulated; no supplier transport is configured. Draft PDFs retain their original PENDING_APPROVAL status; human decisions are stored separately.")
+            update_status = "[LIVE GOOGLE SHEET UPDATED]" if is_live_sheet else "[SESSION STATE UPDATED — Connect Google Sheet to persist externally]"
+            st.caption(f"Only a human can approve or reject a draft. {update_status}. PO dispatch is simulated; no supplier transport is configured. Draft PDFs retain their original PENDING_APPROVAL status; human decisions are stored separately.")
             if st.session_state.queue_notice:
                 st.info(st.session_state.queue_notice)
             if not SIM_STATE["po_queue"]:
@@ -494,7 +535,9 @@ def main():
 
         with tabs[3]:
             st.markdown('<div class="content-panel">', unsafe_allow_html=True)
-            if st.button("Send Test Stockout Alert Now (Live Stage Demo Trigger)", key="test_alert"):
+            update_status = "[LIVE GOOGLE SHEET UPDATED]" if is_live_sheet else "[SESSION STATE UPDATED — Connect Google Sheet to persist externally]"
+            st.caption(f"Agent stock edits: {update_status}.")
+            if st.button("Send Demo Email Alert (Recipient-Locked)", key="test_alert"):
                 critical = risks.loc[risks["risk_status"] == "CRITICAL", "sku_id"].tolist()
                 if critical:
                     sku = critical[0]
@@ -505,7 +548,8 @@ def main():
                     st.session_state.alert_result = {"status": "SKIPPED_NOT_CRITICAL"}
             if "alert_result" in st.session_state:
                 result = st.session_state.alert_result
-                st.write("Latest alert status:", result["status"])
+                status_text = "[SIMULATED EMAIL LOGGED]" if result["status"] == "SIMULATED_SENT" else result["status"]
+                st.write("Latest alert status:", status_text)
                 if result.get("error"):
                     st.error(result["error"])
             st.caption("Alerts go only to DEMO_RECIPIENT_EMAIL. Missing SMTP credentials produce SIMULATED_SENT. A SKU receives at most one alert per replay day in this process.")
