@@ -20,6 +20,7 @@ except ImportError:
     pass
 
 REQUIRED_COLUMNS = {"Date", "Product ID", "Inventory Level", "Units Sold", "Units Ordered", "Demand Forecast"}
+NUMERIC_COLUMNS = ("Inventory Level", "Units Sold", "Units Ordered", "Demand Forecast", "Price", "Discount")
 OPTIONAL_DEFAULTS = {"Weather Condition": "Unknown", "Seasonality": "Unknown", "Holiday/Promotion": 0}
 AUDIT_COLUMNS = ["Timestamp", "Simulation Day", "SKU ID", "Action", "Delta",
                  "New Stock", "Source", "Note"]
@@ -27,13 +28,45 @@ STOCK_ACTIONS = ("RESTOCK_RECEIVED", "MANUAL_SALE", "SHRINKAGE_ADJUSTMENT", "SET
 
 class DataManager:
     """Manage built-in, uploaded, and Google Sheets inventory data."""
-    def __init__(self, mode="kaggle", dataframe=None, sheet_url=None):
+    def __init__(self, mode="kaggle", dataframe=None, sheet_url=None, *, store_id=None):
         self.mode = mode
-        self.dataframe = self.validate_dataframe(dataframe) if dataframe is not None else self._builtin()
+        frame = self.validate_dataframe(dataframe) if dataframe is not None else self._builtin()
+        self._uploaded_data = frame if mode == "upload" else None
+        self.store_id = None
+        self.dataframe = frame
+        if self._uploaded_data is not None:
+            self.store_id = store_id if store_id is not None else self.store_ids[0]
+            self.dataframe = self._store_rows(self.store_id).copy()
+        else:
+            self._require_unique_sku_dates(frame)
         self.sheet_url, self.last_synced_at = sheet_url, datetime.now(timezone.utc).isoformat()
         self.transactions, self.stock_changes = [], {}
         self.public_csv_url = None
         self.replay_local = False
+
+    @property
+    def store_ids(self):
+        """Return the sorted store IDs in the original upload."""
+        if self._uploaded_data is None:
+            return ()
+        return tuple(sorted(self._uploaded_data["Store ID"].unique()))
+
+    def _store_rows(self, store_id):
+        rows = self._uploaded_data.loc[self._uploaded_data["Store ID"].eq(store_id)]
+        if rows.empty:
+            raise ValueError(f"Store ID is absent from the upload: {store_id}")
+        return rows
+
+    def for_store(self, store_id):
+        """Create an independent inventory session for another store in the upload."""
+        if self._uploaded_data is None:
+            raise ValueError("Store selection requires an uploaded dataset")
+        if store_id == self.store_id:
+            return self
+        manager = DataManager("upload", self._store_rows(store_id), store_id=store_id)
+        manager._uploaded_data = self._uploaded_data
+        manager.last_synced_at = self.last_synced_at
+        return manager
 
     def snapshot_replay_data(self):
         """Capture the source rows, inventory edits, and session audit log."""
@@ -74,30 +107,38 @@ class DataManager:
         frame = frame.copy()
         frame.columns = [str(c).strip() for c in frame.columns]
         missing = REQUIRED_COLUMNS - set(frame.columns)
-        if missing: raise ValueError("Dataset is missing required columns: " + ", ".join(sorted(missing)))
+        if missing:
+            raise ValueError("Dataset is missing required columns: " + ", ".join(sorted(missing)))
+        frame["Date"] = pd.to_datetime(frame["Date"], format="mixed", errors="coerce")
+        frame = frame.dropna(subset=["Date"]).copy()
+        if frame.empty:
+            raise ValueError("The dataset does not contain any valid dates")
         for column in ("Weather Condition", "Seasonality"):
             values = frame.get(column, pd.Series(pd.NA, index=frame.index, dtype="string"))
             frame[column] = values.astype("string").str.strip().replace("", pd.NA).fillna(OPTIONAL_DEFAULTS[column])
-        if "Store ID" not in frame: frame["Store ID"] = "CUSTOM"
+        for column, default in (("Store ID", "CUSTOM"), ("Product ID", "UNKNOWN")):
+            values = frame.get(column, pd.Series(pd.NA, index=frame.index, dtype="string"))
+            frame[column] = values.astype("string").str.strip().replace("", pd.NA).fillna(default)
         if "Category" not in frame: frame["Category"] = "General"
-        for column, default in {"Price": 0, "Discount": 0,
-                                "Holiday/Promotion": OPTIONAL_DEFAULTS["Holiday/Promotion"]}.items():
-            frame[column] = pd.to_numeric(frame.get(column, pd.Series(default, index=frame.index)), errors="coerce").fillna(default)
-        frame["Date"] = pd.to_datetime(frame["Date"], errors="coerce")
-        for column in ["Inventory Level", "Units Sold", "Units Ordered", "Demand Forecast"]:
-            frame[column] = pd.to_numeric(frame[column], errors="coerce")
-        if frame[["Date", "Product ID", "Inventory Level", "Units Sold", "Units Ordered", "Demand Forecast"]].isna().any().any():
-            raise ValueError("Required date and numeric fields must contain valid values")
-        frame["Product ID"] = frame["Product ID"].astype(str).str.strip()
-        if frame.empty or frame["Product ID"].eq("").any() or frame.duplicated(["Product ID", "Date"]).any():
-            raise ValueError("Provide a nonempty dataset with one row per SKU and date")
-        frame["Demand Forecast"] = frame["Demand Forecast"].clip(lower=0)
-        return frame.sort_values(["Product ID", "Date"]).reset_index(drop=True)
+        for column in (*NUMERIC_COLUMNS, "Holiday/Promotion"):
+            values = frame.get(column, pd.Series(0, index=frame.index))
+            frame[column] = pd.to_numeric(values, errors="coerce").replace([float("inf"), float("-inf")], 0).fillna(0)
+        stock_columns = ["Demand Forecast", "Inventory Level"]
+        frame[stock_columns] = frame[stock_columns].clip(lower=0)
+        return frame.sort_values(["Store ID", "Product ID", "Date"]).reset_index(drop=True)
+
+    @staticmethod
+    def _require_unique_sku_dates(frame):
+        if frame.duplicated(["Product ID", "Date"]).any():
+            raise ValueError("Provide one row per SKU and date for this data source")
 
     @classmethod
     def from_upload(cls, file):
-        name = getattr(file, "name", "").lower()
-        return cls("upload", pd.read_excel(file) if name.endswith((".xlsx", ".xls")) else pd.read_csv(file))
+        name = str(file) if isinstance(file, (str, Path)) else getattr(file, "name", "")
+        if hasattr(file, "seek"):
+            file.seek(0)
+        read = pd.read_excel if name.lower().endswith(".xlsx") else pd.read_csv
+        return cls("upload", read(file, dtype={"Store ID": "string", "Product ID": "string"}))
 
     @staticmethod
     def _sheet_id(url):
@@ -134,7 +175,9 @@ class DataManager:
         rows = pd.DataFrame(values[1:], columns=headers)
         rows.index += 2
         rows = rows.loc[rows.ne("").any(axis=1)]
-        return worksheet, headers, self.validate_dataframe(rows.assign(_sheet_row=rows.index))
+        frame = self.validate_dataframe(rows.assign(_sheet_row=rows.index))
+        self._require_unique_sku_dates(frame)
+        return worksheet, headers, frame
 
     def sync_now(self, sheet_url=None, public_csv_url=None):
         if sheet_url is None and public_csv_url is None and (self.replay_local or self.mode in {"upload", "kaggle"}):
@@ -160,6 +203,7 @@ class DataManager:
                 raise ValueError("Provide an HTTPS Google Sheets CSV export URL")
             with urlopen(fallback, timeout=20) as response:
                 frame = self.validate_dataframe(pd.read_csv(BytesIO(response.read())))
+            self._require_unique_sku_dates(frame)
         self.dataframe, self.mode = frame, mode
         self.sheet_url, self.public_csv_url = target, fallback
         self.replay_local = False
@@ -169,7 +213,7 @@ class DataManager:
     def get_current_inventory(self, sku=None):
         frame = self.dataframe.copy()
         if sku is not None: frame = frame.loc[frame["Product ID"] == str(sku)]
-        latest = frame.sort_values("Date").groupby("Product ID", as_index=False).tail(1).copy()
+        latest = frame.groupby("Product ID", as_index=False).tail(1).copy()
         latest["Inventory Level"] = [self.stock_changes.get(str(r["Product ID"]), float(r["Inventory Level"])) for _, r in latest.iterrows()]
         return latest.reset_index(drop=True)
 

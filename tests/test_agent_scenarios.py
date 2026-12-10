@@ -2,9 +2,11 @@
 import json
 from copy import deepcopy
 from decimal import Decimal, ROUND_HALF_UP
+from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
+import pandas as pd
 
 from backend import email_alerts
 from backend import inventory_tools as tools
@@ -190,3 +192,30 @@ def test_7_time_travel_rewind_and_reset():
     assert not state["history_stack"] and not state["po_queue"]
     assert not state["in_transit_pos"] and not state["anomaly_tickets"]
     assert manager.transaction_log.empty
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_8_raw_multi_store_upload_cleans_inventory(extension):
+    raw = pd.DataFrame([
+        ("S002", "P0001", "2024-01-02", 42, 7, 12, -2, 8, 0),
+        ("S001", "P0001", "2024-01-02", -4, "bad", None, -8, "unknown", None),
+        ("S001", "P0001", "Jan 3, 2024", 17, 6, 2, 10, 9, 1),
+        ("S001", "P0001", "bad date", 999, 0, 0, 0, 0, 0),
+    ], columns=["Store ID", "Product ID", "Date", "Inventory Level", "Units Sold", "Units Ordered",
+                "Demand Forecast", "Price", "Discount"])
+    upload = BytesIO()
+    upload.name = f"inventory.{extension}"
+    if extension == "csv":
+        upload.write(raw.to_csv(index=False).encode("utf-8"))
+    else:
+        raw.to_excel(upload, index=False)
+    manager = DataManager.from_upload(upload)
+    assert manager.store_ids == ("S001", "S002")
+    assert manager.store_id == "S001"
+    assert len(manager.dataframe) == 2
+    assert manager.dataframe.iloc[0][["Inventory Level", "Units Sold", "Units Ordered",
+                                     "Demand Forecast", "Price", "Discount"]].eq(0).all()
+    assert manager.get_current_inventory("P0001").iloc[0]["Inventory Level"] == 17
+    other = manager.for_store("S002")
+    assert other.get_current_inventory("P0001").iloc[0]["Inventory Level"] == 42
+    assert other.dataframe.iloc[0]["Demand Forecast"] == 0
