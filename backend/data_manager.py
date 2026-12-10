@@ -145,6 +145,24 @@ class DataManager:
         match = re.search(r"/spreadsheets/d/([\w-]+)", url)
         return match.group(1) if match else url.strip()
 
+    @staticmethod
+    def _parse_service_account_json(raw_json):
+        """Accept JSON strings containing PEM newlines expanded by TOML."""
+        try:
+            return json.loads(raw_json, strict=False)
+        except json.JSONDecodeError as exc:
+            if "invalid control character" not in exc.msg.lower():
+                raise
+            repaired = re.sub(
+                r'("private_key"\s*:\s*")((?:\\[\s\S]|[^"\\])*)(")',
+                lambda match: match[1] + match[2].replace("\r", "\\r").replace("\n", "\\n") + match[3],
+                raw_json,
+                count=1,
+            )
+            if repaired == raw_json:
+                raise
+            return json.loads(repaired, strict=False)
+
     def _spreadsheet(self, sheet_url):
         credential = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
         if not credential:
@@ -157,10 +175,11 @@ class DataManager:
         from google.oauth2.service_account import Credentials
         if isinstance(credential, Mapping):
             info = dict(credential)
-        elif credential.lstrip().startswith("{"):
-            info = json.loads(credential)
         else:
-            with open(credential, encoding="utf-8") as f: info = json.load(f)
+            raw_json = credential
+            if not raw_json.lstrip().startswith("{"):
+                raw_json = Path(raw_json).read_text(encoding="utf-8")
+            info = self._parse_service_account_json(raw_json)
         creds = Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/spreadsheets"])
         client = gspread.authorize(creds)
         client.set_timeout(20)
