@@ -35,7 +35,7 @@ def load_split():
     data = pd.read_csv(ROOT / "data/kaggle_store_s001.csv", parse_dates=["Date"])
     data["Demand Forecast"] = data["Demand Forecast"].clip(lower=0)
     data = engineer_features(data)
-    test_mask = data.groupby("Product ID")["Date"].rank(method="first", ascending=False).le(30)
+    test_mask = data.groupby("Product ID")["Date"].rank(method="first", ascending=False).le(90)
     return data.loc[~test_mask].dropna(subset=FEATURES).copy(), data.loc[test_mask].copy()
 
 
@@ -58,7 +58,7 @@ def main():
     }
     report = {
         "target": TARGET, "train_rows": len(train), "test_rows": len(test),
-        "holdout_days_per_sku": 30, "train_end": str(train["Date"].max().date()),
+        "holdout_days_per_sku": 90, "train_end": str(train["Date"].max().date()),
         "test_start": str(test["Date"].min().date()), "test_end": str(test["Date"].max().date()),
         "evaluation": "Rolling one-day-ahead; observed prior test days update lag features; no fitting on test rows. Calendar, price, promotion, weather and seasonality assumed available at prediction time.",
         "mape_definition": "Mean absolute percentage error times 100; zero actual demand excluded.",

@@ -1,4 +1,5 @@
 .venv/
+.stockpulse-deps/
 .env
 **/.env
 __pycache__/

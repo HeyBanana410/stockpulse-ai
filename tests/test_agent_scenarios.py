@@ -8,6 +8,7 @@ import pytest
 from backend import email_alerts
 from backend import inventory_tools as tools
 from backend import po_generator
+from backend.data_manager import AUDIT_COLUMNS, DataManager
 
 
 @pytest.fixture(autouse=True)
@@ -107,3 +108,35 @@ def test_5_email_alert_deduplication_guardrail(monkeypatch, isolated_benchmark):
     connection = isolated_benchmark.return_value.__enter__.return_value
     connection.send_message.assert_called_once()
     assert connection.send_message.call_args.kwargs["to_addrs"] == ["demo@example.com"]
+
+
+def test_6_bidirectional_dataset_edit_and_sync(monkeypatch):
+    sheet = MagicMock()
+    worksheet = sheet.sheet1
+    worksheet.id = 7
+    worksheet.get_all_values.return_value = [
+        ["Date", "Product ID", "Inventory Level", "Units Sold", "Units Ordered", "Demand Forecast"],
+        ["2024-01-01", "P0001", "25", "2", "0", "3"],
+        ["2024-01-02", "P0001", "40", "3", "0", "4"],
+    ]
+    audit = sheet.worksheet.return_value
+    audit.id = 8
+    audit.row_values.return_value = AUDIT_COLUMNS
+    manager = DataManager()
+    monkeypatch.setattr(manager, "_spreadsheet", lambda sheet_url: sheet)
+    manager.sync_now(sheet_url="inventory-sheet")
+    tools.SIM_STATE["data_manager"] = manager
+    # Pretend a manager edited the sheet after the last pull.
+    worksheet.get_all_values.return_value[-1][2] = "45"
+    result = tools.update_inventory_record("P0001", "RESTOCK_RECEIVED", 50, "Received 50 units")
+    assert manager.get_current_inventory("P0001").iloc[0]["Inventory Level"] == 95
+    assert tools.evaluate_stockout_risk("P0001")["stock"] == 95
+    assert result == manager.transaction_log.iloc[0].to_dict()
+    assert result["Source"] == "AI_AGENT"
+    assert result["Delta"] == 50
+    sheet.batch_update.assert_called_once()
+    update, append = sheet.batch_update.call_args.args[0]["requests"]
+    assert update["updateCells"]["start"] == {"sheetId": 7, "rowIndex": 2, "columnIndex": 2}
+    assert update["updateCells"]["rows"][0]["values"][0]["userEnteredValue"] == {"numberValue": 95}
+    assert append["appendCells"]["sheetId"] == 8
+    assert append["appendCells"]["rows"][0]["values"][6]["userEnteredValue"] == {"stringValue": "AI_AGENT"}

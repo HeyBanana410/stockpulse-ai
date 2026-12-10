@@ -42,11 +42,13 @@ def load_streamlit_secrets():
 load_streamlit_secrets()
 
 from backend import inventory_tools as inventory
+from backend.data_manager import DataManager, STOCK_ACTIONS, get_session_data_manager
 from backend.agent_orchestrator import run_stockpulse_agent
 
 ROOT = Path(__file__).resolve().parents[1]
 SCAN_PROMPT = "Scan SKUs P0001 through P0006 for stockout risk and shrinkage anomalies. Draft POs for items below ROP or in CRITICAL status, and send email alerts for CRITICAL SKUs."
 PAGE_TITLE = "StockPulse AI: Autonomous Inventory & Procurement Agent"
+DATA_SOURCES = ("Built-in Kaggle S001 (90-Day)", "Upload Custom CSV/Excel", "Link Google Sheet URL")
 st.set_page_config(page_title=PAGE_TITLE, layout="wide")
 
 
@@ -60,11 +62,12 @@ def simulation_lock():
 def bound_simulation():
     """Use this browser session's state for every backend tool invocation."""
     if "sim_state" not in st.session_state:
-        st.session_state.sim_state = {"day_offset": 0, "po_queue": [],
-                                      "anomaly_tickets": [], "forced_anomalies": set()}
+        st.session_state.sim_state = {"day_offset": 0, "po_queue": [], "in_transit_pos": [],
+                                      "inventory_overrides": {}, "anomaly_tickets": [], "forced_anomalies": set()}
     with simulation_lock():
         previous = inventory.SIM_STATE
         inventory.SIM_STATE = st.session_state.sim_state
+        inventory.SIM_STATE["data_manager"] = get_session_data_manager()
         try:
             yield inventory.SIM_STATE
         finally:
@@ -102,13 +105,20 @@ def record_decision(po, approve):
         if anomaly["anomaly_detected"] or open_audit:
             st.session_state.queue_notice = "Approval blocked: this SKU requires a shrinkage audit."
             return
+        delivery = {"po_id": po["po_id"], "sku_id": po["sku_id"], "order_qty": po["order_qty"],
+                    "arrival_day": inventory.SIM_STATE["day_offset"] + int(po["lead_time_days"]),
+                    "received": False}
     decision = {"po_id": po["po_id"], "status": "APPROVED" if approve else "REJECTED",
                 "dispatch_status": "SIMULATED_DISPATCHED" if approve else "NOT_DISPATCHED",
                 "decided_at": datetime.now(timezone.utc).isoformat(), "decision_source": "HUMAN_UI"}
+    if approve:
+        inventory.record_po_dispatch(po, delivery["arrival_day"])
+        inventory.SIM_STATE.setdefault("in_transit_pos", []).append(delivery)
+        decision["arrival_day"] = delivery["arrival_day"]
+    po.update(decision)
     output = ROOT / "outputs/pos"
     output.mkdir(parents=True, exist_ok=True)
     (output / f"{po['po_id']}_decision.json").write_text(json.dumps(decision, indent=2) + "\n", encoding="utf-8")
-    po.update(decision)
     st.session_state.queue_notice = "Human approval recorded; dispatch simulated." if approve else "Purchase order rejected."
 
 
@@ -121,6 +131,9 @@ def report_metrics():
         cards[0].metric("Stockout SKU-days reduction", f"{reduction:.2f}%" if reduction is not None else "N/A")
         cards[1].metric("Express switches", backtest["express_switch_count"])
         cards[2].metric("Backtest SKU-days", backtest["simulated_sku_days"])
+        baseline, dynamic = st.columns(2)
+        baseline.metric("Static policy stockout SKU-days", backtest["strategies"]["Strategy A"]["stockout_sku_days"])
+        dynamic.metric("StockPulse AI stockout SKU-days", backtest["strategies"]["Strategy B"]["stockout_sku_days"])
         columns = st.columns(4)
         for index, model in enumerate(["LightGBM", "RandomForest"]):
             values = metrics["models"][model]
@@ -129,8 +142,152 @@ def report_metrics():
             mape = values["MAPE_percent"]
             columns[index * 2 + 1].metric(f"{label} MAPE", f"{mape:.2f}%" if mape is not None else "N/A")
         st.caption(f"Held-out evaluation: {backtest['window_start']} to {backtest['window_end']}. MAPE excludes zero-demand observations. Backtest assumes calendar-day arrivals and does not model expiry or procurement costs.")
+        return metrics["models"]["LightGBM"]["RMSE"]
     except (OSError, ValueError, KeyError, TypeError):
         st.warning("Benchmark reports are missing or invalid. Run the ML pipeline to refresh them.")
+
+
+def sync_data_controls(manager):
+    st.header("Live Data Source & Sync")
+    selected = 0 if manager.mode == "kaggle" else 1 if manager.mode == "upload" else 2
+    source = st.selectbox("Data source", DATA_SOURCES, index=selected)
+    uploaded = sheet_url = public_csv = None
+    if source == DATA_SOURCES[1]:
+        uploaded = st.file_uploader("Inventory file", type=["csv", "xlsx"])
+    elif source == DATA_SOURCES[2]:
+        sheet_url = st.text_input("Google Sheet URL or ID", value=manager.sheet_url or "").strip()
+        public_csv = st.text_input("Optional public CSV export URL", value=manager.public_csv_url or "").strip()
+    if st.button("Sync Live Data Now", key="sync_live_data"):
+        try:
+            replacement = None
+            if source == DATA_SOURCES[0]:
+                if manager.mode == "kaggle":
+                    manager.refresh_builtin()
+                else:
+                    replacement = DataManager()
+            elif source == DATA_SOURCES[1]:
+                if uploaded is None:
+                    raise ValueError("Choose a CSV or Excel file to sync.")
+                replacement = DataManager.from_upload(uploaded)
+            elif (manager.mode in {"google_sheets", "public_csv"}
+                  and (manager.sheet_url or "") == sheet_url and (manager.public_csv_url or "") == public_csv):
+                manager.sync_now()
+            else:
+                replacement = DataManager()
+                replacement.sync_now(sheet_url=sheet_url, public_csv_url=public_csv)
+            if replacement is not None:
+                st.session_state.data_manager = replacement
+                st.session_state.pop("sim_state", None)
+        except Exception as exc:
+            st.error(f"Sync failed. {exc}")
+        else:
+            st.session_state.sync_notice = "Inventory data synced."
+            st.rerun()
+    if notice := st.session_state.pop("sync_notice", None):
+        st.toast(notice)
+    st.caption(f"Active source: {DATA_SOURCES[selected]}")
+    st.caption(f"Last Synced: {manager.last_synced_at}")
+
+
+def replay_clock(state, dates):
+    st.header("Kaggle Replay Clock")
+    for notice in st.session_state.pop("delivery_notices", []):
+        st.toast(notice)
+    final_day = len(dates) - 1
+    st.metric("Replay progress", f"Day {state['day_offset'] + 1} / {len(dates)}")
+    st.caption(pd.Timestamp(dates[state["day_offset"]]).strftime("%d %B %Y"))
+    for label, key, days in (("Advance +1 Day", "advance_day", 1),
+                             ("Fast-Forward +7d", "fast_forward", 7),
+                             ("Fast-Forward +30d", "fast_forward_30", 30)):
+        if st.button(label, key=key, disabled=state["day_offset"] >= final_day, width="stretch"):
+            target = min(state["day_offset"] + days, final_day)
+            pending = [po for po in state["in_transit_pos"] if not po["received"]]
+            try:
+                inventory._receive_deliveries(target)
+            except Exception as exc:
+                st.error(f"Could not receive a scheduled delivery. {exc}")
+            else:
+                state["day_offset"] = target
+            delivered = [f"{po['sku_id']} received {po['order_qty']:,} units on day "
+                         f"{po['arrival_day'] + 1} ({po['po_id']})." for po in pending if po["received"]]
+            if state["day_offset"] == target:
+                st.session_state.delivery_notices = delivered
+                st.rerun()
+            for notice in delivered:
+                st.toast(notice)
+
+
+def future_estimation(skus, history_data, state, demand_rmse):
+    st.subheader("Future Demand & Inventory Estimation")
+    controls = st.columns(3)
+    sku = controls[0].selectbox("Select SKU", skus, key="chart_sku")
+    horizon = controls[1].selectbox("Forecast Horizon", (14, 30, 60, 90), format_func=lambda days: f"{days} Days")
+    uplift = controls[2].slider("Expected Promotion / Demand Uplift (%)", -20, 50, 0, format="%d%%")
+
+    forecast = pd.DataFrame(inventory.forecast_sku_demand(sku, horizon)["daily_forecast"])
+    forecast["date"] = pd.to_datetime(forecast["date"])
+    start = forecast["date"].iloc[0]
+    history = history_data.loc[(history_data["Product ID"] == sku) & (history_data["Date"] < start)].tail(90)
+    multiplier = 1 + uplift / 100
+    demand = forecast["predicted_units"] * multiplier
+    # Approximate daily prediction uncertainty using the held-out one-day error.
+    uncertainty = demand_rmse if demand_rmse is not None else history["Units Sold"].std(ddof=0)
+    margin = 1.96 * (0 if pd.isna(uncertainty) else uncertainty) * multiplier
+    opening_stock = stock = inventory.current_inventory(sku)
+    deliveries = {}
+    for po in state["in_transit_pos"]:
+        if po["sku_id"] == sku and not po["received"]:
+            days_until_arrival = po["arrival_day"] - state["day_offset"]
+            if 0 <= days_until_arrival < horizon:
+                deliveries.setdefault(days_until_arrival, []).append(po)
+
+    dates, inventory_levels, receipt_dates, receipt_levels, receipt_labels = [start], [stock], [], [], []
+    first_stockout = None
+    for day, (date, estimated_units) in enumerate(zip(forecast["date"], demand)):
+        arrivals = deliveries.get(day, [])
+        if arrivals:
+            dates.extend((date, date))
+            inventory_levels.append(stock)
+            stock += sum(po["order_qty"] for po in arrivals)
+            inventory_levels.append(stock)
+            receipt_dates.append(date)
+            receipt_levels.append(stock)
+            receipt_labels.append("<br>".join(f"{po['po_id']} · +{po['order_qty']:,} units" for po in arrivals))
+        stock = max(stock - estimated_units, 0)
+        dates.append(date)
+        inventory_levels.append(stock)
+        if first_stockout is None and stock == 0 and estimated_units > 0:
+            first_stockout = date
+
+    cards = st.columns(3)
+    cards[0].metric("Opening stock", f"{opening_stock:,.0f} units")
+    cards[1].metric("Estimated demand", f"{demand.sum():,.0f} units")
+    cards[2].metric("Projected first stockout", first_stockout.strftime("%d %b %Y") if first_stockout is not None else "None in horizon")
+    chart = go.Figure()
+    chart.add_scatter(x=history["Date"], y=history["Units Sold"], name="Historical sales", line=dict(color="#4576b5"))
+    chart.add_scatter(x=history["Date"], y=history["Inventory Level"], name="Historical stock", line=dict(color="#3e846b"))
+    chart.add_scatter(x=forecast["date"], y=(demand - margin).clip(lower=0), mode="lines",
+                      line=dict(width=0), showlegend=False, hoverinfo="skip")
+    chart.add_scatter(x=forecast["date"], y=demand + margin, mode="lines", line=dict(width=0),
+                      fill="tonexty", fillcolor="rgba(125, 83, 205, 0.16)", name="Approximate demand band", hoverinfo="skip")
+    chart.add_scatter(x=forecast["date"], y=demand, name="Estimated daily demand", line=dict(color="#7546c0", dash="dash"))
+    chart.add_scatter(x=dates, y=inventory_levels, name="Projected inventory", line=dict(color="#00916b", width=3))
+    if receipt_dates:
+        chart.add_scatter(x=receipt_dates, y=receipt_levels, mode="markers", name="Scheduled PO arrivals",
+                          marker=dict(symbol="diamond", color="#007a5e", size=11), text=receipt_labels,
+                          hovertemplate="%{text}<extra>Scheduled PO arrivals</extra>")
+    if first_stockout is not None:
+        chart.add_scatter(x=[first_stockout], y=[0], mode="markers", name="First projected stockout",
+                          marker=dict(symbol="x", color="#c6364b", size=12))
+        chart.add_annotation(x=first_stockout, y=0, text=first_stockout.strftime("Stockout %d %b %Y"),
+                             showarrow=True, arrowhead=2, ay=-38)
+    chart.add_vline(x=start, line_dash="dot", line_color="#8290a3")
+    chart.update_layout(xaxis_title="Date", yaxis_title="Units", hovermode="x unified",
+                        legend=dict(orientation="h", y=-0.28), height=490)
+    chart.update_yaxes(rangemode="tozero")
+    st.plotly_chart(chart, width="stretch")
+    st.caption("The projection starts at the selected day's opening stock. Scheduled deliveries arrive before daily demand. "
+               "The shaded band shows approximate daily uncertainty and uses the backtest error when available.")
 
 
 def main():
@@ -139,24 +296,18 @@ def main():
                              "chat_history": [], "agent_error": "", "queue_notice": ""}.items():
             st.session_state.setdefault(key, default)
         st.title(PAGE_TITLE)
-        st.caption("Store S001 | 20 SKUs | Kaggle replay | Human approval required for every purchase order")
+        manager = inventory.active_data_manager()
+        st.caption("Human approval is required for every purchase order.")
         dates = sorted(inventory.TEST_DATA["Date"].unique())
-        current_date = pd.Timestamp(dates[SIM_STATE["day_offset"]])
-
         with st.sidebar:
-            st.header("Kaggle Replay Clock")
-            clock = st.empty()
-            actions = st.columns(2)
-            if actions[0].button("Advance +1 Day", key="advance_day", disabled=SIM_STATE["day_offset"] >= 29):
-                SIM_STATE["day_offset"] = min(SIM_STATE["day_offset"] + 1, 29)
-                st.rerun()
-            if actions[1].button("Fast-Forward +5d", key="fast_forward", disabled=SIM_STATE["day_offset"] >= 29):
-                SIM_STATE["day_offset"] = min(SIM_STATE["day_offset"] + 5, 29)
-                st.rerun()
-            clock.metric("Replay progress", f"Day {SIM_STATE['day_offset'] + 1} / 30")
-            st.caption(current_date.strftime("%d %B %Y"))
+            sync_data_controls(manager)
+            replay_clock(SIM_STATE, dates)
             if st.button("Run Autonomous Store Scan", type="primary", key="store_scan"):
-                execute_agent(SCAN_PROMPT)
+                selected_skus = sorted(inventory.active_history()["Product ID"].unique())[:6]
+                prompt = SCAN_PROMPT if manager.mode == "kaggle" else (
+                    f"Scan these SKUs for stockout risk and shrinkage: {', '.join(selected_skus)}. "
+                    "Follow the procurement workflow for each SKU.")
+                execute_agent(prompt)
             st.divider()
             st.subheader("Live Agent Reasoning Trace")
             st.caption("Tool calls and results from the latest request.")
@@ -167,7 +318,9 @@ def main():
 
         if st.session_state.agent_error:
             st.error(st.session_state.agent_error)
-        risks = pd.DataFrame([inventory.evaluate_stockout_risk(sku) for sku in sorted(inventory.SUPPLIERS.index)])
+        history_data = inventory.active_history()
+        skus = sorted(history_data["Product ID"].unique())
+        risks = pd.DataFrame([inventory.evaluate_stockout_risk(sku) for sku in skus])
         tabs = st.tabs(["1. Inventory Health Monitor", "2. Forecast & Backtest Studio",
                         "3. PO Approval Queue (HITL)", "4. Alert Center & AI Copilot"])
 
@@ -182,7 +335,20 @@ def main():
                              "days_until_stockout", "primary_lead_time"]]
             st.dataframe(display.style.map(lambda value: palette.get(value, ""), subset=["risk_status"]).format(
                 {key: "{:.2f}" for key in ["stock", "predicted_daily", "safety_stock", "dynamic_rop", "days_until_stockout"]}, na_rep="No predicted depletion"), hide_index=True, width="stretch")
-            st.caption("Inventory follows the recorded Kaggle snapshots. Approvals do not alter historical stock.")
+            with st.form("inventory_adjustment", clear_on_submit=True):
+                sku_id = st.selectbox("SKU to adjust", skus)
+                action_type = st.selectbox("Stock action", STOCK_ACTIONS)
+                quantity = st.number_input("Quantity (negative for sales or shrinkage)", value=0, step=1)
+                note = st.text_input("Audit note")
+                if st.form_submit_button("Save stock adjustment", disabled=manager.mode == "public_csv"):
+                    try:
+                        inventory.record_stock_adjustment(sku_id, action_type, quantity, note, source="HUMAN_MANAGER")
+                    except Exception as exc:
+                        st.error(f"Stock adjustment failed. {exc}")
+                    else:
+                        st.rerun()
+            if not manager.transaction_log.empty:
+                st.dataframe(manager.transaction_log, hide_index=True, width="stretch")
             st.subheader("Open Shrinkage Audit Tickets")
             tickets = [ticket for ticket in SIM_STATE["anomaly_tickets"] if ticket["status"] == "OPEN_AUDIT_REQUIRED"]
             if tickets:
@@ -191,17 +357,9 @@ def main():
                 st.info("No open audit tickets. The agent checks shrinkage during a scan.")
 
         with tabs[1]:
-            report_metrics()
+            demand_rmse = report_metrics()
             st.divider()
-            sku = st.selectbox("Select SKU", sorted(inventory.SUPPLIERS.index), key="chart_sku")
-            history = inventory.DATA.loc[(inventory.DATA["Product ID"] == sku) &
-                                         (inventory.DATA["Date"] <= current_date)].sort_values("Date").tail(60)
-            chart = go.Figure()
-            chart.add_trace(go.Scatter(x=history["Date"], y=history["Units Sold"], name="Units Sold", mode="lines", line=dict(color="#2563eb")))
-            chart.add_trace(go.Scatter(x=history["Date"], y=history["Inventory Level"], name="Inventory Level", mode="lines", line=dict(color="#059669")))
-            chart.update_layout(title=f"{sku}: Last 60 Replay Days", xaxis_title="Date", yaxis_title="Units",
-                                hovermode="x unified", legend=dict(orientation="h"), height=440)
-            st.plotly_chart(chart, width="stretch")
+            future_estimation(skus, history_data, SIM_STATE, demand_rmse)
 
         with tabs[2]:
             st.caption("Only a human can approve or reject a draft. Dispatch is simulated; no supplier transport is configured. Draft PDFs retain their original PENDING_APPROVAL status; human decisions are stored separately.")
@@ -220,13 +378,17 @@ def main():
                     st.write("Status:", po["status"])
                     if "dispatch_status" in po:
                         st.write("Dispatch:", po["dispatch_status"])
+                    if "arrival_day" in po:
+                        received = any(delivery["po_id"] == po["po_id"] and delivery["received"]
+                                       for delivery in SIM_STATE["in_transit_pos"])
+                        st.write("Delivery:", f"{'Received' if received else 'Due'} on day {po['arrival_day'] + 1}")
                     buttons = st.columns(3)
                     for col, label, approve in [(buttons[0], "Approve & Dispatch PO", True), (buttons[1], "Reject PO", False)]:
                         if col.button(label, key=f"{'approve' if approve else 'reject'}_{po['po_id']}", disabled=po["status"] != "PENDING_APPROVAL"):
                             try:
                                 record_decision(po, approve)
-                            except OSError:
-                                st.session_state.queue_notice = "The decision could not be saved. Please retry."
+                            except Exception as exc:
+                                st.session_state.queue_notice = f"Could not finish saving the decision. {exc}"
                             st.rerun()
                     pdf = Path(po.get("pdf_path", ""))
                     if pdf.is_file():

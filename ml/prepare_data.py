@@ -1,10 +1,11 @@
-"""Prepare one year of S001 history and a reproducible supplier catalog."""
+"""Prepare one year of S001 history and a reproducible supplier catalog for 90-day replay."""
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCTS = [f"P{i:04d}" for i in range(1, 21)]
+REPLAY_DAYS = 90
 
 
 def main():

@@ -1,303 +1,303 @@
 {
-  "window_start": "2023-12-03",
+  "window_start": "2023-10-04",
   "window_end": "2024-01-01",
   "sku_count": 20,
-  "simulated_sku_days": 600,
-  "stockout_sku_days_reduction_percent": 91.73913043478261,
-  "express_switch_count": 61,
+  "simulated_sku_days": 1800,
+  "stockout_sku_days_reduction_percent": 95.76988155668359,
+  "express_switch_count": 151,
   "strategies": {
     "Strategy A": {
-      "stockout_sku_days": 230,
-      "lost_units": 31764.0,
+      "stockout_sku_days": 591,
+      "lost_units": 76529.0,
       "express_switch_count": 0,
-      "orders": 40
+      "orders": 102
     },
     "Strategy B": {
-      "stockout_sku_days": 19,
-      "lost_units": 1938.0,
-      "express_switch_count": 61,
-      "orders": 131
+      "stockout_sku_days": 25,
+      "lost_units": 2790.0,
+      "express_switch_count": 151,
+      "orders": 364
     }
   },
   "per_sku": {
     "P0001": {
       "Strategy A": {
-        "stockout_sku_days": 9,
-        "lost_units": 1557.0,
+        "stockout_sku_days": 27,
+        "lost_units": 3479.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 6
       },
       "Strategy B": {
-        "stockout_sku_days": 1,
-        "lost_units": 77.0,
-        "express_switch_count": 1,
-        "orders": 5
+        "stockout_sku_days": 2,
+        "lost_units": 421.0,
+        "express_switch_count": 6,
+        "orders": 16
       }
     },
     "P0002": {
       "Strategy A": {
-        "stockout_sku_days": 9,
-        "lost_units": 932.0,
+        "stockout_sku_days": 24,
+        "lost_units": 3388.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 2,
-        "lost_units": 214.0,
-        "express_switch_count": 3,
-        "orders": 6
+        "stockout_sku_days": 1,
+        "lost_units": 59.0,
+        "express_switch_count": 4,
+        "orders": 15
       }
     },
     "P0003": {
       "Strategy A": {
-        "stockout_sku_days": 12,
-        "lost_units": 1860.0,
+        "stockout_sku_days": 32,
+        "lost_units": 5264.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
         "stockout_sku_days": 1,
-        "lost_units": 283.0,
-        "express_switch_count": 3,
-        "orders": 7
+        "lost_units": 21.0,
+        "express_switch_count": 7,
+        "orders": 20
       }
     },
     "P0004": {
       "Strategy A": {
-        "stockout_sku_days": 14,
-        "lost_units": 2548.0,
+        "stockout_sku_days": 27,
+        "lost_units": 3675.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 4
       },
       "Strategy B": {
         "stockout_sku_days": 0,
         "lost_units": 0.0,
-        "express_switch_count": 4,
-        "orders": 7
+        "express_switch_count": 9,
+        "orders": 21
       }
     },
     "P0005": {
       "Strategy A": {
-        "stockout_sku_days": 14,
-        "lost_units": 2129.0,
+        "stockout_sku_days": 40,
+        "lost_units": 4642.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 6
       },
       "Strategy B": {
-        "stockout_sku_days": 3,
-        "lost_units": 276.0,
-        "express_switch_count": 3,
-        "orders": 5
+        "stockout_sku_days": 1,
+        "lost_units": 75.0,
+        "express_switch_count": 10,
+        "orders": 21
       }
     },
     "P0006": {
       "Strategy A": {
-        "stockout_sku_days": 10,
-        "lost_units": 1091.0,
+        "stockout_sku_days": 28,
+        "lost_units": 3457.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 0,
-        "lost_units": 0.0,
-        "express_switch_count": 2,
-        "orders": 8
+        "stockout_sku_days": 1,
+        "lost_units": 25.0,
+        "express_switch_count": 3,
+        "orders": 14
       }
     },
     "P0007": {
       "Strategy A": {
-        "stockout_sku_days": 15,
-        "lost_units": 2179.0,
+        "stockout_sku_days": 35,
+        "lost_units": 4403.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
         "stockout_sku_days": 1,
-        "lost_units": 129.0,
-        "express_switch_count": 2,
-        "orders": 5
+        "lost_units": 17.0,
+        "express_switch_count": 17,
+        "orders": 27
       }
     },
     "P0008": {
       "Strategy A": {
-        "stockout_sku_days": 11,
-        "lost_units": 1043.0,
+        "stockout_sku_days": 30,
+        "lost_units": 3833.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 0,
-        "lost_units": 0.0,
-        "express_switch_count": 3,
-        "orders": 7
+        "stockout_sku_days": 3,
+        "lost_units": 539.0,
+        "express_switch_count": 5,
+        "orders": 17
       }
     },
     "P0009": {
       "Strategy A": {
-        "stockout_sku_days": 13,
-        "lost_units": 2109.0,
+        "stockout_sku_days": 30,
+        "lost_units": 4474.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 2,
-        "lost_units": 265.0,
-        "express_switch_count": 3,
-        "orders": 6
+        "stockout_sku_days": 3,
+        "lost_units": 607.0,
+        "express_switch_count": 5,
+        "orders": 15
       }
     },
     "P0010": {
       "Strategy A": {
-        "stockout_sku_days": 7,
-        "lost_units": 603.0,
+        "stockout_sku_days": 27,
+        "lost_units": 3039.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 0,
-        "lost_units": 0.0,
-        "express_switch_count": 2,
-        "orders": 4
+        "stockout_sku_days": 1,
+        "lost_units": 94.0,
+        "express_switch_count": 7,
+        "orders": 17
       }
     },
     "P0011": {
       "Strategy A": {
-        "stockout_sku_days": 15,
-        "lost_units": 2643.0,
+        "stockout_sku_days": 27,
+        "lost_units": 4129.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 4
       },
       "Strategy B": {
-        "stockout_sku_days": 0,
-        "lost_units": 0.0,
-        "express_switch_count": 3,
-        "orders": 6
+        "stockout_sku_days": 1,
+        "lost_units": 56.0,
+        "express_switch_count": 7,
+        "orders": 14
       }
     },
     "P0012": {
       "Strategy A": {
-        "stockout_sku_days": 14,
-        "lost_units": 2379.0,
+        "stockout_sku_days": 33,
+        "lost_units": 3783.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
         "stockout_sku_days": 0,
         "lost_units": 0.0,
-        "express_switch_count": 6,
-        "orders": 11
+        "express_switch_count": 10,
+        "orders": 22
       }
     },
     "P0013": {
       "Strategy A": {
-        "stockout_sku_days": 12,
-        "lost_units": 1538.0,
+        "stockout_sku_days": 29,
+        "lost_units": 3623.0,
         "express_switch_count": 0,
-        "orders": 3
+        "orders": 6
       },
       "Strategy B": {
-        "stockout_sku_days": 0,
-        "lost_units": 0.0,
-        "express_switch_count": 5,
-        "orders": 7
+        "stockout_sku_days": 1,
+        "lost_units": 15.0,
+        "express_switch_count": 6,
+        "orders": 15
       }
     },
     "P0014": {
       "Strategy A": {
-        "stockout_sku_days": 13,
-        "lost_units": 1895.0,
+        "stockout_sku_days": 34,
+        "lost_units": 4451.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
         "stockout_sku_days": 1,
-        "lost_units": 2.0,
-        "express_switch_count": 2,
-        "orders": 5
+        "lost_units": 49.0,
+        "express_switch_count": 10,
+        "orders": 19
       }
     },
     "P0015": {
       "Strategy A": {
-        "stockout_sku_days": 6,
-        "lost_units": 484.0,
+        "stockout_sku_days": 31,
+        "lost_units": 3667.0,
         "express_switch_count": 0,
-        "orders": 1
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 1,
-        "lost_units": 27.0,
-        "express_switch_count": 2,
-        "orders": 6
+        "stockout_sku_days": 2,
+        "lost_units": 117.0,
+        "express_switch_count": 9,
+        "orders": 17
       }
     },
     "P0016": {
       "Strategy A": {
-        "stockout_sku_days": 16,
-        "lost_units": 1787.0,
+        "stockout_sku_days": 32,
+        "lost_units": 4181.0,
         "express_switch_count": 0,
-        "orders": 3
+        "orders": 6
       },
       "Strategy B": {
         "stockout_sku_days": 2,
-        "lost_units": 149.0,
-        "express_switch_count": 5,
-        "orders": 9
+        "lost_units": 218.0,
+        "express_switch_count": 7,
+        "orders": 17
       }
     },
     "P0017": {
       "Strategy A": {
-        "stockout_sku_days": 9,
-        "lost_units": 923.0,
+        "stockout_sku_days": 27,
+        "lost_units": 3746.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 6
       },
       "Strategy B": {
-        "stockout_sku_days": 1,
-        "lost_units": 50.0,
+        "stockout_sku_days": 2,
+        "lost_units": 141.0,
         "express_switch_count": 2,
-        "orders": 6
+        "orders": 16
       }
     },
     "P0018": {
       "Strategy A": {
-        "stockout_sku_days": 8,
-        "lost_units": 1135.0,
+        "stockout_sku_days": 28,
+        "lost_units": 3437.0,
         "express_switch_count": 0,
-        "orders": 1
+        "orders": 4
       },
       "Strategy B": {
-        "stockout_sku_days": 0,
-        "lost_units": 0.0,
-        "express_switch_count": 4,
-        "orders": 9
+        "stockout_sku_days": 1,
+        "lost_units": 212.0,
+        "express_switch_count": 10,
+        "orders": 19
       }
     },
     "P0019": {
       "Strategy A": {
-        "stockout_sku_days": 9,
-        "lost_units": 1151.0,
+        "stockout_sku_days": 21,
+        "lost_units": 2677.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
         "stockout_sku_days": 0,
         "lost_units": 0.0,
-        "express_switch_count": 3,
-        "orders": 6
+        "express_switch_count": 7,
+        "orders": 21
       }
     },
     "P0020": {
       "Strategy A": {
-        "stockout_sku_days": 14,
-        "lost_units": 1778.0,
+        "stockout_sku_days": 29,
+        "lost_units": 3181.0,
         "express_switch_count": 0,
-        "orders": 2
+        "orders": 5
       },
       "Strategy B": {
-        "stockout_sku_days": 4,
-        "lost_units": 466.0,
-        "express_switch_count": 3,
-        "orders": 6
+        "stockout_sku_days": 1,
+        "lost_units": 124.0,
+        "express_switch_count": 10,
+        "orders": 21
       }
     }
   },

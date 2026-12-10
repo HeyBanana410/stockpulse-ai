@@ -1,4 +1,5 @@
 """Exercise dashboard interactions without live Gemini or SMTP calls."""
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,12 +16,28 @@ def test_dashboard_clock_and_session_isolation():
     app.button(key="advance_day").click().run()
     assert app.session_state["sim_state"]["day_offset"] == 1
     app.button(key="fast_forward").click().run()
-    assert app.session_state["sim_state"]["day_offset"] == 6
-    app.session_state["sim_state"]["day_offset"] = 28
+    assert app.session_state["sim_state"]["day_offset"] == 8
+    app.session_state["sim_state"]["in_transit_pos"].append(
+        {"po_id": "REPLAY-DELIVERY", "sku_id": "P0001", "order_qty": 50, "arrival_day": 20, "received": False}
+    )
+    app.run()
+    app.selectbox(key="chart_sku").select("P0001")
+    next(box for box in app.selectbox if box.label == "Forecast Horizon").select(90)
+    app.slider[0].set_value(25).run()
+    chart = json.loads(app.get("plotly_chart")[0].proto.spec)
+    assert {trace["name"] for trace in chart["data"] if "name" in trace} >= {
+        "Estimated daily demand", "Approximate demand band", "Projected inventory", "Scheduled PO arrivals",
+    }
+    app.button(key="fast_forward_30").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 38
+    assert app.session_state["sim_state"]["in_transit_pos"][0]["received"]
+    assert any("REPLAY-DELIVERY" in toast.value for toast in app.get("toast"))
+    app.session_state["sim_state"]["day_offset"] = 88
     app.run().button(key="fast_forward").click().run()
-    assert app.session_state["sim_state"]["day_offset"] == 29
+    assert app.session_state["sim_state"]["day_offset"] == 89
     assert app.button(key="advance_day").disabled
     assert app.button(key="fast_forward").disabled
+    assert app.button(key="fast_forward_30").disabled
     other = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
     assert other.session_state["sim_state"]["day_offset"] == 0
     assert not app.exception and not other.exception
@@ -47,7 +64,7 @@ def test_scan_chat_and_demo_alert():
 def test_human_approval_and_rejection(tmp_path):
     order = {"po_id": "TEST-FRONTEND", "sku_id": "P0001", "status": "PENDING_APPROVAL",
              "supplier_name": "Test supplier", "order_qty": 30, "total_cost_rm": 100.0,
-             "is_express": True, "reason": "Stockout prevention", "pdf_path": str(tmp_path / "missing.pdf")}
+             "is_express": True, "lead_time_days": 2, "reason": "Stockout prevention", "pdf_path": str(tmp_path / "missing.pdf")}
     app = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
     app.session_state["sim_state"]["po_queue"].append(order.copy())
     with patch("backend.inventory_tools.detect_shrinkage_anomaly", return_value={"anomaly_detected": True}):
@@ -58,6 +75,10 @@ def test_human_approval_and_rejection(tmp_path):
             app.button(key="approve_TEST-FRONTEND").click().run()
         assert app.session_state["sim_state"]["po_queue"][0]["status"] == "APPROVED"
         assert app.session_state["sim_state"]["po_queue"][0]["dispatch_status"] == "SIMULATED_DISPATCHED"
+        assert app.session_state["sim_state"]["in_transit_pos"][0]["arrival_day"] == 2
+        log = app.session_state["data_manager"].transaction_log
+        assert log.iloc[0]["Action"] == "APPROVED_PO_DISPATCHED"
+        assert log.iloc[0]["Source"] == "HUMAN_MANAGER"
         write.assert_called_once()
         app.session_state["sim_state"]["po_queue"].append(dict(order, po_id="TEST-REJECT"))
         app.run().button(key="reject_TEST-REJECT").click().run()

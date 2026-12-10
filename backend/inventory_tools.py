@@ -1,4 +1,4 @@
-"""Typed inventory tools for the 30-day StockPulse AI simulation."""
+"""Typed inventory tools for the 90-day StockPulse AI simulation."""
 import math
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from backend.email_alerts import dispatch_locked_email
+from backend.data_manager import DataManager, STOCK_ACTIONS
 from backend.po_generator import create_po_document
 from ml.train_forecaster import engineer_features
 
@@ -19,18 +20,76 @@ SUPPLIERS = pd.read_csv(ROOT / "data/suppliers.csv").set_index("Product ID")
 DATA = pd.read_csv(ROOT / "data/kaggle_store_s001.csv", parse_dates=["Date"])
 DATA["Demand Forecast"] = DATA["Demand Forecast"].clip(lower=0)
 ENGINEERED_DATA = engineer_features(DATA)
-TEST_DATA = ENGINEERED_DATA.groupby("Product ID", group_keys=False).tail(30)
-SIM_STATE = {"day_offset": 0, "po_queue": [], "anomaly_tickets": [], "forced_anomalies": set()}
+TEST_DATA = ENGINEERED_DATA.groupby("Product ID", group_keys=False).tail(90)
+SIM_STATE = {"day_offset": 0, "po_queue": [], "in_transit_pos": [], "inventory_overrides": {}, "anomaly_tickets": [], "forced_anomalies": set()}
+
+
+def active_data_manager():
+    if "data_manager" not in SIM_STATE:
+        SIM_STATE["data_manager"] = DataManager()
+    return SIM_STATE["data_manager"]
+
+
+def active_history():
+    manager = SIM_STATE.get("data_manager")
+    return manager.dataframe if manager and manager.mode != "kaggle" else DATA
 
 
 def _context(sku_id):
+    manager = SIM_STATE.get("data_manager")
+    if manager and manager.mode != "kaggle":
+        rows = active_history().loc[lambda frame: frame["Product ID"] == sku_id]
+        if rows.empty:
+            raise ValueError(f"Unknown SKU: {sku_id}")
+        row = engineer_features(rows).iloc[-1]
+        if sku_id in SUPPLIERS.index:
+            return row, SUPPLIERS.loc[sku_id]
+        category = row["Category"]
+        return row, {"SKU Name": sku_id, "Primary Supplier": f"{category} Primary Supply",
+                     "Express Backup Supplier": f"{category} Express Supply", "Primary Lead Time": 7,
+                     "Express Lead Time": 2, "MOQ": 20, "Unit Cost (RM)": row["Price"]}
     if sku_id not in SUPPLIERS.index:
         raise ValueError(f"Unknown SKU: {sku_id}")
     day = SIM_STATE["day_offset"]
-    if type(day) is not int or not 0 <= day < 30:
-        raise ValueError("day_offset must be an integer from 0 to 29")
+    if type(day) is not int or not 0 <= day < 90:
+        raise ValueError("day_offset must be an integer from 0 to 89")
     rows = TEST_DATA.loc[TEST_DATA["Product ID"] == sku_id].sort_values("Date")
+    _receive_deliveries(day)
     return rows.iloc[day], SUPPLIERS.loc[sku_id]
+
+
+def _receive_deliveries(day):
+    """Apply every approved PO whose scheduled arrival has reached the replay day."""
+    for delivery in SIM_STATE.setdefault("in_transit_pos", []):
+        if delivery["arrival_day"] <= day and not delivery.get("received"):
+            manager = SIM_STATE.get("data_manager")
+            sku = delivery["sku_id"]
+            if manager and (manager.mode != "kaggle" or sku in manager.stock_changes):
+                manager.apply_stock_change(sku, delivery["order_qty"], "RESTOCK_RECEIVED", {
+                    "simulation_day": delivery["arrival_day"] + 1, "source": "HUMAN_MANAGER",
+                    "note": f"Scheduled delivery for {delivery['po_id']}.",
+                })
+            delivery["received"] = True
+
+
+def current_inventory(sku_id, row=None):
+    _receive_deliveries(SIM_STATE["day_offset"])
+    if row is None:
+        row, _ = _context(sku_id)
+    manager = SIM_STATE.get("data_manager")
+    if manager and manager.mode != "kaggle":
+        return float(manager.get_current_inventory(sku_id).iloc[0]["Inventory Level"])
+    if manager and sku_id in manager.stock_changes:
+        return manager.stock_changes[sku_id]
+    base = float(row["Inventory Level"])
+    rows = TEST_DATA.loc[TEST_DATA["Product ID"] == sku_id].sort_values("Date").reset_index(drop=True)
+    day = SIM_STATE["day_offset"]
+    for delivery in SIM_STATE.get("in_transit_pos", []):
+        if delivery["sku_id"] == sku_id and delivery["arrival_day"] <= day:
+            arrived = delivery["arrival_day"]
+            consumed = float(rows.iloc[arrived:day]["Units Sold"].clip(lower=0).sum())
+            base += max(float(delivery["order_qty"]) - consumed, 0.0)
+    return max(base, 0.0)
 
 
 def forecast_sku_demand(sku_id: str, horizon_days: int = 7) -> dict:
@@ -38,16 +97,18 @@ def forecast_sku_demand(sku_id: str, horizon_days: int = 7) -> dict:
 
     Args:
         sku_id: Product ID P0001 through P0020.
-        horizon_days: Forecast horizon from 1 to 30 days.
+        horizon_days: Forecast horizon from 1 to 90 days.
 
     Returns:
         Daily and total unit demand, supplier details and promotion adjustment.
         Future covariates are held at today's values; future actual sales are never used.
     """
-    if type(horizon_days) is not int or not 1 <= horizon_days <= 30:
-        raise ValueError("horizon_days must be an integer from 1 to 30")
+    if type(horizon_days) is not int or not 1 <= horizon_days <= 90:
+        raise ValueError("horizon_days must be an integer from 1 to 90")
     current, supplier = _context(sku_id)
-    past = DATA.loc[(DATA["Product ID"] == sku_id) & (DATA["Date"] < current["Date"]), "Units Sold"].astype(float).tolist()
+    history = active_history()
+    past = history.loc[(history["Product ID"] == sku_id) & (history["Date"] < current["Date"]), "Units Sold"].astype(float).tolist()
+    past = [float(current["Demand Forecast"])] * max(0, 14 - len(past)) + past
     daily = []
     for offset in range(horizon_days):
         date = current["Date"] + pd.Timedelta(days=offset)
@@ -74,9 +135,10 @@ def evaluate_stockout_risk(sku_id: str) -> dict:
     """Compute current stock, safety stock, dynamic ROP, DOS and risk status for a SKU."""
     row, supplier = _context(sku_id)
     predicted = forecast_sku_demand(sku_id, 1)["predicted_daily"]
-    stock = max(float(row["Inventory Level"]), 0.0)
+    stock = max(current_inventory(sku_id, row), 0.0)
     lead = int(supplier["Primary Lead Time"])
-    safety = 1.65 * float(row["rolling_std_7"]) * math.sqrt(lead)
+    std = float(row["rolling_std_7"]) if pd.notna(row["rolling_std_7"]) else 0.0
+    safety = 1.65 * std * math.sqrt(lead)
     rop = predicted * lead + safety
     dos = stock / predicted if predicted > 0 else None
     risk = "CRITICAL" if dos is not None and dos <= lead else "WARNING" if stock <= rop else "HEALTHY"
@@ -94,10 +156,14 @@ def detect_shrinkage_anomaly(sku_id: str) -> dict:
     received before today's opening snapshot because arrival records are unavailable.
     """
     row, _ = _context(sku_id)
-    previous = DATA.loc[(DATA["Product ID"] == sku_id) & (DATA["Date"] < row["Date"])].sort_values("Date").iloc[-1]
-    expected = max(float(previous["Inventory Level"]) - float(previous["Units Sold"]), 0.0) + float(previous["Units Ordered"])
+    history = active_history()
+    previous_rows = history.loc[(history["Product ID"] == sku_id) & (history["Date"] < row["Date"])]
+    expected = float(row["Inventory Level"])
+    if not previous_rows.empty:
+        previous = previous_rows.iloc[-1]
+        expected = max(float(previous["Inventory Level"]) - float(previous["Units Sold"]), 0.0) + float(previous["Units Ordered"])
     drop = max(expected - float(row["Inventory Level"]), 0.0)
-    threshold = 2.5 * float(row["rolling_std_7"])
+    threshold = 2.5 * float(row["rolling_std_7"]) if pd.notna(row["rolling_std_7"]) else 0.0
     forced = sku_id in SIM_STATE["forced_anomalies"]
     existing = next((t for t in SIM_STATE["anomaly_tickets"] if t["sku_id"] == sku_id and t["day_offset"] == SIM_STATE["day_offset"]), None)
     detected = forced or (drop > threshold and drop > 15) or existing is not None
@@ -148,6 +214,42 @@ def draft_purchase_order(sku_id: str, supplier_name: str, order_qty: int, reason
     po["pdf_path"] = create_po_document(po)
     SIM_STATE["po_queue"].append(po)
     return dict(po)
+
+
+def update_inventory_record(sku_id: str, action_type: str, quantity_delta: int, note: str) -> dict:
+    """Record an inventory adjustment explicitly requested by the manager.
+
+    Args:
+        sku_id: Exact product ID from the active dataset.
+        action_type: RESTOCK_RECEIVED, MANUAL_SALE, SHRINKAGE_ADJUSTMENT, or SET_STOCK.
+        quantity_delta: Positive for a receipt, negative for a sale or shrinkage,
+            or the absolute nonnegative count for SET_STOCK.
+        note: Manager's reason or reference for the audit log.
+    """
+    return record_stock_adjustment(sku_id, action_type, quantity_delta, note, source="AI_AGENT")
+
+
+def record_stock_adjustment(sku_id, action_type, quantity_delta, note, *, source):
+    if action_type not in STOCK_ACTIONS or type(quantity_delta) is not int or not note.strip():
+        raise ValueError("Provide a supported action, integer quantity, and audit note")
+    if (action_type == "RESTOCK_RECEIVED" and quantity_delta <= 0
+            or action_type in {"MANUAL_SALE", "SHRINKAGE_ADJUSTMENT"} and quantity_delta >= 0
+            or action_type == "SET_STOCK" and quantity_delta < 0):
+        raise ValueError("Use a positive receipt, a negative sale or shrinkage, or a nonnegative absolute count")
+    manager = active_data_manager()
+    metadata = {"simulation_day": SIM_STATE["day_offset"] + 1, "source": source, "note": note.strip()}
+    if manager.mode == "kaggle":
+        metadata["opening_stock"] = current_inventory(sku_id)
+    return manager.apply_stock_change(sku_id, quantity_delta, action_type, metadata)
+
+
+def record_po_dispatch(po, arrival_day):
+    manager = active_data_manager()
+    metadata = {"simulation_day": SIM_STATE["day_offset"] + 1, "source": "HUMAN_MANAGER",
+                "note": f"{po['po_id']}: {po['order_qty']} units due on simulation day {arrival_day + 1}."}
+    if manager.mode == "kaggle":
+        metadata["opening_stock"] = current_inventory(po["sku_id"])
+    return manager.log_transaction(po["sku_id"], 0, "APPROVED_PO_DISPATCHED", metadata)
 
 
 def send_stockout_email(sku_id: str, subject: str, summary_body: str) -> dict:

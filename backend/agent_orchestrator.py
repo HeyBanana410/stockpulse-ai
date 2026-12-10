@@ -36,16 +36,25 @@ def load_streamlit_secrets():
 load_streamlit_secrets()
 load_dotenv(ENV_FILE, override=False)
 
-from backend.inventory_tools import (forecast_sku_demand, evaluate_stockout_risk,
-                                     detect_shrinkage_anomaly, draft_purchase_order, send_stockout_email)
+from backend.inventory_tools import (active_data_manager, forecast_sku_demand, evaluate_stockout_risk,
+                                     detect_shrinkage_anomaly, draft_purchase_order, send_stockout_email,
+                                     update_inventory_record)
 
 MODEL_ID = "gemini-3.8-flash"
 FALLBACK_MODEL_ID = "gemini-3-flash-preview"
 TOOLS = [forecast_sku_demand, evaluate_stockout_risk, detect_shrinkage_anomaly,
-         draft_purchase_order, send_stockout_email]
-SYSTEM_INSTRUCTION = """You are StockPulse AI, an inventory agent for Store S001.
+         draft_purchase_order, send_stockout_email, update_inventory_record]
+SYSTEM_INSTRUCTION = """You are StockPulse AI, an inventory agent for the active dataset.
 All outputs and tool arguments must be in English. Never expose secrets.
-Follow this exact workflow for each requested SKU:
+Always query the latest synced dataset with evaluate_stockout_risk before making inventory decisions.
+Use the SKU IDs provided in the request or active dataset.
+When the manager explicitly asks to record a stock change, call update_inventory_record.
+For example, log 50 restocked units using RESTOCK_RECEIVED and 50. Set an audited
+count of 30 using SET_STOCK and 30. Use negative deltas for sales and shrinkage.
+Make one update per explicitly requested adjustment. Ask for any missing SKU, count,
+or action before writing. Report the result, and do not start a procurement scan
+for a stock edit unless requested. Never change stock on your own.
+Follow this workflow for procurement requests:
 1. Check risk and forecast using evaluate_stockout_risk and forecast_sku_demand.
 2. Check shrinkage using detect_shrinkage_anomaly. If anomaly_detected is true,
    halt purchase order creation and report OPEN_AUDIT_REQUIRED. You may still
@@ -79,6 +88,9 @@ def run_inventory_agent(prompt: str) -> dict:
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise ValueError("GEMINI_API_KEY must be configured in .env")
+    manager = active_data_manager()
+    if manager.mode in {"google_sheets", "public_csv"}:
+        manager.sync_now()
     with genai.Client(api_key=key) as client:
         config = types.GenerateContentConfig(
             temperature=0.2, system_instruction=SYSTEM_INSTRUCTION, tools=TOOLS,

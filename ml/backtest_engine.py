@@ -1,4 +1,4 @@
-"""Compare inventory policies using identical demand and replenishment sizing."""
+"""Compare inventory policies over the 90-day holdout."""
 import json
 import math
 from pathlib import Path
@@ -6,6 +6,8 @@ import joblib
 import numpy as np
 import pandas as pd
 from train_forecaster import load_split, encode
+
+REPLAY_DAYS = 90
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,6 +53,8 @@ def main():
               for strategy in ["Strategy A", "Strategy B"]}
     per_sku = {}
     for product, history in test.groupby("Product ID"):
+        if len(history) != REPLAY_DAYS:
+            raise ValueError(f"Expected {REPLAY_DAYS} held-out days for {product}, got {len(history)}")
         per_sku[product] = {}
         for strategy in totals:
             result = simulate(history.sort_values("Date"), suppliers.loc[product], strategy == "Strategy B")

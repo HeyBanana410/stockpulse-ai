@@ -1,22 +1,22 @@
 {
   "target": "Units Sold",
-  "train_rows": 6420,
-  "test_rows": 600,
-  "holdout_days_per_sku": 30,
-  "train_end": "2023-12-02",
-  "test_start": "2023-12-03",
+  "train_rows": 5220,
+  "test_rows": 1800,
+  "holdout_days_per_sku": 90,
+  "train_end": "2023-10-03",
+  "test_start": "2023-10-04",
   "test_end": "2024-01-01",
   "evaluation": "Rolling one-day-ahead; observed prior test days update lag features; no fitting on test rows. Calendar, price, promotion, weather and seasonality assumed available at prediction time.",
   "mape_definition": "Mean absolute percentage error times 100; zero actual demand excluded.",
-  "zero_demand_test_rows": 3,
+  "zero_demand_test_rows": 10,
   "models": {
     "LightGBM": {
-      "RMSE": 102.42686786524068,
-      "MAPE_percent": 301.1125228162312
+      "RMSE": 109.01094753958591,
+      "MAPE_percent": 315.3783270376686
     },
     "RandomForest": {
-      "RMSE": 102.63088899382338,
-      "MAPE_percent": 316.220880122898
+      "RMSE": 109.45193604843273,
+      "MAPE_percent": 325.55368331777504
     }
   }
 }

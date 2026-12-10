@@ -28,7 +28,8 @@ def test_import_and_tool_schemas():
     for tool in agent.TOOLS:
         declaration = types.FunctionDeclaration.from_callable(client=MagicMock(), callable=tool)
         assert declaration.name == tool.__name__
-    assert len(agent.TOOLS) == 5
+    assert len(agent.TOOLS) == 6
+    assert inventory.update_inventory_record in agent.TOOLS
 
 
 def test_forecast_promotion_and_no_future_sales(monkeypatch):
