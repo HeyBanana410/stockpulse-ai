@@ -1,5 +1,6 @@
 """Competition benchmarks using real inventory tools and mocked SMTP transport."""
 import json
+from copy import deepcopy
 from decimal import Decimal, ROUND_HALF_UP
 from unittest.mock import MagicMock
 
@@ -140,3 +141,52 @@ def test_6_bidirectional_dataset_edit_and_sync(monkeypatch):
     assert update["updateCells"]["rows"][0]["values"][0]["userEnteredValue"] == {"numberValue": 95}
     assert append["appendCells"]["sheetId"] == 8
     assert append["appendCells"]["rows"][0]["values"][6]["userEnteredValue"] == {"stringValue": "AI_AGENT"}
+
+    tools.advance_simulation_days()
+    tools.rewind_simulation_days()
+    assert manager.replay_local
+    tools.update_inventory_record("P0001", "SET_STOCK", 30, "Local replay adjustment")
+    assert tools.current_inventory("P0001") == 30
+    sheet.batch_update.assert_called_once()
+
+
+def test_7_time_travel_rewind_and_reset():
+    state = tools.SIM_STATE
+    manager = tools.active_data_manager()
+    sku = "P0001"
+    day_one_stock = tools.current_inventory(sku)
+    tools.update_inventory_record(sku, "SET_STOCK", 123, "Opening audit")
+    state["po_queue"].append({"po_id": "REWIND-PO", "status": "APPROVED"})
+    state["in_transit_pos"] = [
+        {"po_id": "REWIND-PO", "sku_id": sku, "order_qty": 50, "arrival_day": 3, "received": False},
+    ]
+    state["anomaly_tickets"].append({"ticket_id": "OPEN-AUDIT"})
+    audit = manager.transaction_log.copy()
+    queue = deepcopy(state["po_queue"])
+    transit = deepcopy(state["in_transit_pos"])
+    tickets = deepcopy(state["anomaly_tickets"])
+
+    assert tools.advance_simulation_days(5) == 5
+    assert tools.current_inventory(sku) == 173
+    assert len(manager.transaction_log) == 2
+    state["po_queue"][0]["status"] = "CHANGED_AFTER_ADVANCE"
+    state["anomaly_tickets"].clear()
+
+    assert tools.rewind_simulation_days(3) == 2
+    assert tools.current_inventory(sku) == 123
+    assert state["in_transit_pos"] == transit
+    assert tools.rewind_simulation_days(2) == 0
+    assert tools.current_inventory(sku) == 123
+    assert state["po_queue"] == queue
+    assert state["in_transit_pos"] == transit
+    assert state["anomaly_tickets"] == tickets
+    assert manager.transaction_log.equals(audit)
+    assert tools.rewind_simulation_days(7) == 0
+
+    tools.advance_simulation_days(5)
+    tools.reset_simulation_to_day_1()
+    assert state["day_offset"] == 0
+    assert tools.current_inventory(sku) == day_one_stock
+    assert not state["history_stack"] and not state["po_queue"]
+    assert not state["in_transit_pos"] and not state["anomaly_tickets"]
+    assert manager.transaction_log.empty

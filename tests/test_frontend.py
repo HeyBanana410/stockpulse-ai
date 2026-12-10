@@ -13,6 +13,8 @@ def test_dashboard_clock_and_session_isolation():
     assert not app.exception
     assert len(app.tabs) == 4
     assert len(app.dataframe[0].value) == 20
+    assert app.button(key="rewind_day").disabled
+    assert app.button(key="rewind_week").disabled
     app.button(key="advance_day").click().run()
     assert app.session_state["sim_state"]["day_offset"] == 1
     app.button(key="fast_forward").click().run()
@@ -32,12 +34,19 @@ def test_dashboard_clock_and_session_isolation():
     assert app.session_state["sim_state"]["day_offset"] == 38
     assert app.session_state["sim_state"]["in_transit_pos"][0]["received"]
     assert any("REPLAY-DELIVERY" in toast.value for toast in app.get("toast"))
+    app.button(key="rewind_week").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 31
+    app.button(key="rewind_day").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 30
     app.session_state["sim_state"]["day_offset"] = 88
     app.run().button(key="fast_forward").click().run()
     assert app.session_state["sim_state"]["day_offset"] == 89
     assert app.button(key="advance_day").disabled
     assert app.button(key="fast_forward").disabled
     assert app.button(key="fast_forward_30").disabled
+    app.button(key="reset_replay").click().run()
+    assert app.session_state["sim_state"]["day_offset"] == 0
+    assert not app.session_state["sim_state"]["history_stack"]
     other = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120).run()
     assert other.session_state["sim_state"]["day_offset"] == 0
     assert not app.exception and not other.exception

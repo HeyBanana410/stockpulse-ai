@@ -1,5 +1,6 @@
 """Typed inventory tools for the 90-day StockPulse AI simulation."""
 import math
+from copy import deepcopy
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -21,13 +22,69 @@ DATA = pd.read_csv(ROOT / "data/kaggle_store_s001.csv", parse_dates=["Date"])
 DATA["Demand Forecast"] = DATA["Demand Forecast"].clip(lower=0)
 ENGINEERED_DATA = engineer_features(DATA)
 TEST_DATA = ENGINEERED_DATA.groupby("Product ID", group_keys=False).tail(90)
-SIM_STATE = {"day_offset": 0, "po_queue": [], "in_transit_pos": [], "inventory_overrides": {}, "anomaly_tickets": [], "forced_anomalies": set()}
+SIM_STATE = {"day_offset": 0, "po_queue": [], "in_transit_pos": [], "anomaly_tickets": [],
+             "forced_anomalies": set(), "history_stack": []}
+REPLAY_FIELDS = {"po_queue": list, "in_transit_pos": list, "anomaly_tickets": list, "forced_anomalies": set}
 
 
 def active_data_manager():
     if "data_manager" not in SIM_STATE:
         SIM_STATE["data_manager"] = DataManager()
-    return SIM_STATE["data_manager"]
+    manager = SIM_STATE["data_manager"]
+    if "initial_data" not in SIM_STATE:
+        SIM_STATE["initial_data"] = manager.snapshot_replay_data()
+    return manager
+
+
+def advance_simulation_days(steps: int = 1) -> int:
+    """Advance calendar days and preserve a snapshot before each transition."""
+    if type(steps) is not int or steps < 1:
+        raise ValueError("steps must be a positive integer")
+    manager = active_data_manager()
+    history = SIM_STATE.setdefault("history_stack", [])
+    target = min(SIM_STATE["day_offset"] + steps, 89)
+    while SIM_STATE["day_offset"] < target:
+        day = SIM_STATE["day_offset"]
+        if not history or history[-1]["day_offset"] != day:
+            snapshot = {field: deepcopy(SIM_STATE.get(field, empty())) for field, empty in REPLAY_FIELDS.items()}
+            snapshot.update(day_offset=day, **manager.snapshot_replay_data())
+            history.append(snapshot)
+        _receive_deliveries(day + 1)
+        SIM_STATE["day_offset"] = day + 1
+    return target
+
+
+def rewind_simulation_days(steps: int = 1) -> int:
+    """Restore the state for the requested day and discard its later timeline."""
+    if type(steps) is not int or steps < 1:
+        raise ValueError("steps must be a positive integer")
+    day = SIM_STATE["day_offset"]
+    if day == 0:
+        return 0
+    target = max(day - steps, 0)
+    manager = active_data_manager()
+    history = SIM_STATE.setdefault("history_stack", [])
+    while history and history[-1]["day_offset"] > target:
+        history.pop()
+    if history:
+        snapshot = history.pop()
+        manager.restore_replay_data(snapshot)
+        SIM_STATE.update({field: deepcopy(snapshot[field]) for field in REPLAY_FIELDS})
+        SIM_STATE["day_offset"] = snapshot["day_offset"]
+    else:
+        reset_simulation_to_day_1()
+    # Older sessions do not have snapshots for every intervening day.
+    if SIM_STATE["day_offset"] < target:
+        advance_simulation_days(target - SIM_STATE["day_offset"])
+    return SIM_STATE["day_offset"]
+
+
+def reset_simulation_to_day_1() -> None:
+    """Clear the simulation and restore the selected source's initial inventory."""
+    manager = active_data_manager()
+    manager.restore_replay_data(SIM_STATE["initial_data"])
+    SIM_STATE.update({field: empty() for field, empty in REPLAY_FIELDS.items()})
+    SIM_STATE.update(day_offset=0, history_stack=[])
 
 
 def active_history():

@@ -1,5 +1,6 @@
 """Unified data access and transaction layer for StockPulse AI."""
 from __future__ import annotations
+from copy import deepcopy
 from datetime import datetime, timezone
 from io import BytesIO
 from collections.abc import Mapping
@@ -32,6 +33,22 @@ class DataManager:
         self.sheet_url, self.last_synced_at = sheet_url, datetime.now(timezone.utc).isoformat()
         self.transactions, self.stock_changes = [], {}
         self.public_csv_url = None
+        self.replay_local = False
+
+    def snapshot_replay_data(self):
+        """Capture the source rows, inventory edits, and session audit log."""
+        return {
+            "current_inventory": self.dataframe.copy(deep=True),
+            "stock_changes": deepcopy(self.stock_changes),
+            "transaction_log": deepcopy(self.transactions),
+        }
+
+    def restore_replay_data(self, snapshot):
+        """Restore a local timeline without rolling back the shared worksheet."""
+        self.dataframe = snapshot["current_inventory"].copy(deep=True)
+        self.stock_changes = deepcopy(snapshot["stock_changes"])
+        self.transactions = deepcopy(snapshot["transaction_log"])
+        self.replay_local = self.mode in {"google_sheets", "public_csv"}
 
     @property
     def transaction_log(self):
@@ -120,7 +137,7 @@ class DataManager:
         return worksheet, headers, self.validate_dataframe(rows.assign(_sheet_row=rows.index))
 
     def sync_now(self, sheet_url=None, public_csv_url=None):
-        if sheet_url is None and public_csv_url is None and self.mode in {"upload", "kaggle"}:
+        if sheet_url is None and public_csv_url is None and (self.replay_local or self.mode in {"upload", "kaggle"}):
             return self.dataframe.copy()
         target = self.sheet_url if sheet_url is None else sheet_url.strip()
         fallback = self.public_csv_url if public_csv_url is None else public_csv_url.strip()
@@ -145,6 +162,7 @@ class DataManager:
                 frame = self.validate_dataframe(pd.read_csv(BytesIO(response.read())))
         self.dataframe, self.mode = frame, mode
         self.sheet_url, self.public_csv_url = target, fallback
+        self.replay_local = False
         self.last_synced_at = datetime.now(timezone.utc).isoformat()
         return self.dataframe.copy()
 
@@ -168,7 +186,7 @@ class DataManager:
             raise ValueError("The public CSV export is read-only. Connect with a service account that has Editor access.")
         frame = self.dataframe
         spreadsheet = None
-        if self.mode == "google_sheets":
+        if self.mode == "google_sheets" and not self.replay_local:
             spreadsheet = self._spreadsheet(self.sheet_url)
             worksheet, headers, frame = self._sheet_snapshot(spreadsheet)
         rows = frame.loc[frame["Product ID"] == sku]

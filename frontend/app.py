@@ -63,12 +63,13 @@ def bound_simulation():
     """Use this browser session's state for every backend tool invocation."""
     if "sim_state" not in st.session_state:
         st.session_state.sim_state = {"day_offset": 0, "po_queue": [], "in_transit_pos": [],
-                                      "inventory_overrides": {}, "anomaly_tickets": [], "forced_anomalies": set()}
+                                      "anomaly_tickets": [], "forced_anomalies": set(), "history_stack": []}
     with simulation_lock():
         previous = inventory.SIM_STATE
         inventory.SIM_STATE = st.session_state.sim_state
         inventory.SIM_STATE["data_manager"] = get_session_data_manager()
         try:
+            inventory.active_data_manager()
             yield inventory.SIM_STATE
         finally:
             inventory.SIM_STATE = previous
@@ -169,7 +170,7 @@ def sync_data_controls(manager):
                 if uploaded is None:
                     raise ValueError("Choose a CSV or Excel file to sync.")
                 replacement = DataManager.from_upload(uploaded)
-            elif (manager.mode in {"google_sheets", "public_csv"}
+            elif (manager.mode in {"google_sheets", "public_csv"} and not manager.replay_local
                   and (manager.sheet_url or "") == sheet_url and (manager.public_csv_url or "") == public_csv):
                 manager.sync_now()
             else:
@@ -187,34 +188,45 @@ def sync_data_controls(manager):
         st.toast(notice)
     st.caption(f"Active source: {DATA_SOURCES[selected]}")
     st.caption(f"Last Synced: {manager.last_synced_at}")
+    if manager.replay_local:
+        st.caption("Time travel is local to this session. Sync Live Data Now to start a fresh replay from the sheet.")
 
 
 def replay_clock(state, dates):
     st.header("Kaggle Replay Clock")
     for notice in st.session_state.pop("delivery_notices", []):
         st.toast(notice)
+    if error := st.session_state.pop("replay_error", None):
+        st.error(error)
     final_day = len(dates) - 1
     st.metric("Replay progress", f"Day {state['day_offset'] + 1} / {len(dates)}")
     st.caption(pd.Timestamp(dates[state["day_offset"]]).strftime("%d %B %Y"))
-    for label, key, days in (("Advance +1 Day", "advance_day", 1),
-                             ("Fast-Forward +7d", "fast_forward", 7),
-                             ("Fast-Forward +30d", "fast_forward_30", 30)):
-        if st.button(label, key=key, disabled=state["day_offset"] >= final_day, width="stretch"):
-            target = min(state["day_offset"] + days, final_day)
-            pending = [po for po in state["in_transit_pos"] if not po["received"]]
-            try:
-                inventory._receive_deliveries(target)
-            except Exception as exc:
-                st.error(f"Could not receive a scheduled delivery. {exc}")
+    for rewind_label, rewind_key, forward_label, forward_key, days in (
+        ("Rewind -1d", "rewind_day", "Advance +1d", "advance_day", 1),
+        ("Rewind -7d", "rewind_week", "Fast-Forward +7d", "fast_forward", 7),
+        ("Reset to Day 1", "reset_replay", "Fast-Forward +30d", "fast_forward_30", 30),
+    ):
+        left, right = st.columns(2)
+        if left.button(rewind_label, key=rewind_key,
+                       disabled=state["day_offset"] == 0 and rewind_key != "reset_replay", width="stretch"):
+            if rewind_key == "reset_replay":
+                inventory.reset_simulation_to_day_1()
             else:
-                state["day_offset"] = target
-            delivered = [f"{po['sku_id']} received {po['order_qty']:,} units on day "
-                         f"{po['arrival_day'] + 1} ({po['po_id']})." for po in pending if po["received"]]
-            if state["day_offset"] == target:
-                st.session_state.delivery_notices = delivered
-                st.rerun()
-            for notice in delivered:
-                st.toast(notice)
+                inventory.rewind_simulation_days(days)
+            st.session_state.queue_notice = ""
+            st.session_state.pop("alert_result", None)
+            st.rerun()
+        if right.button(forward_label, key=forward_key, disabled=state["day_offset"] >= final_day, width="stretch"):
+            pending = [po for po in state["in_transit_pos"] if not po.get("received")]
+            try:
+                inventory.advance_simulation_days(days)
+            except Exception as exc:
+                st.session_state.replay_error = f"Could not receive a scheduled delivery. {exc}"
+            st.session_state.delivery_notices = [
+                f"{po['sku_id']} received {po['order_qty']:,} units on day {po['arrival_day'] + 1} ({po['po_id']})."
+                for po in pending if po.get("received")
+            ]
+            st.rerun()
 
 
 def future_estimation(skus, history_data, state, demand_rmse):
