@@ -52,6 +52,52 @@ DATA_SOURCES = ("Built-in Kaggle S001 (90-Day)", "Upload Custom CSV/Excel", "Lin
 st.set_page_config(page_title=PAGE_TITLE, layout="wide")
 
 
+def inject_theme():
+    st.markdown("""
+    <style>
+    .block-container {padding-top:1.5rem; padding-bottom:2.5rem; max-width:1600px}
+    [data-testid="stHeader"] {background:transparent}
+    [data-testid="stFooter"] {visibility:hidden}
+    [data-testid="stSidebar"] {background:#0B1120; border-right:1px solid #1E293B}
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] > div:has(> .sidebar-card-anchor) {background:#111827;border:1px solid #1E293B;border-radius:12px;padding:16px}
+    .eyebrow {display:inline-block;color:#99F6E4;background:rgba(20,184,166,.10);border:1px solid rgba(20,184,166,.3);padding:6px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;margin-bottom:12px}
+    .hero {display:flex;justify-content:space-between;align-items:center;gap:24px;margin:4px 0 18px}
+    .hero h1 {font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;margin:0}
+    .live-pill {white-space:nowrap;border:1px solid #14532D;background:#052E24;color:#86EFAC;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700}
+    .section-label {color:#94A3B8;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 12px}
+    .kpi-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:10px 0 20px}
+    .kpi-card {border:1px solid;border-radius:14px;padding:18px 20px;min-height:122px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+    .kpi-card .label {font-size:11px;letter-spacing:.12em;font-weight:800;opacity:.85}
+    .kpi-card .value {font-size:36px;font-weight:800;line-height:1.2;margin:7px 0 10px}
+    .kpi-card .badge {display:inline-flex;border-radius:999px;padding:5px 9px;background:rgba(0,0,0,.22);font-size:11px;font-weight:700}
+    .kpi-critical {background:linear-gradient(135deg,#2A121C,#1D111A);border-color:#F43F5E;color:#FDA4AF}
+    .kpi-warning {background:linear-gradient(135deg,#271F11,#1C1912);border-color:#F59E0B;color:#FCD34D}
+    .kpi-healthy {background:linear-gradient(135deg,#0F2922,#0D1F1B);border-color:#10B981;color:#6EE7B7}
+    .metric-panel,.content-panel {background:#111827;border:1px solid #1E293B;border-radius:12px;padding:16px}
+    [data-testid="stSidebar"] button[kind="primary"] {background:linear-gradient(110deg,#E11D48,#FB7185);border:0;color:white;box-shadow:0 0 18px rgba(225,29,72,.22)}
+    [data-testid="stSidebar"] button[kind="primary"]:hover {box-shadow:0 0 24px rgba(225,29,72,.48);border:0;color:white}
+    button[kind="primary"] {background:linear-gradient(110deg,#0D9488,#14B8A6);border:0;color:#F8FAFC}
+    button[kind="primary"]:hover {box-shadow:0 0 20px rgba(20,184,166,.3);border:0;color:white}
+    .terminal {background:#090D16;border:1px solid #1E293B;border-radius:10px;padding:12px 14px;color:#CBD5E1;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap}
+    .terminal .tool {color:#67E8F9}.terminal .reason {color:#FBBF24}
+    [data-testid="stDataFrame"] {border:1px solid #1E293B;border-radius:10px;overflow:hidden}
+    @media(max-width:800px){.hero{align-items:flex-start;flex-direction:column}.kpi-grid{grid-template-columns:1fr}}
+    </style>
+    """, unsafe_allow_html=True)
+
+
+def kpi_cards(items):
+    cards = "".join(f'<div class="kpi-card {kind}"><div class="label">{label}</div><div class="value">{value}</div><span class="badge">{badge}</span></div>' for kind, label, value, badge in items)
+    st.markdown(f'<div class="kpi-grid">{cards}</div>', unsafe_allow_html=True)
+
+
+def style_chart(chart):
+    chart.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(15,23,42,0.6)",
+                        colorway=["#14B8A6", "#F59E0B", "#F43F5E", "#38BDF8", "#A78BFA"],
+                        font=dict(color="#CBD5E1"), margin=dict(l=10,r=10,t=30,b=10))
+    return chart
+
+
 @st.cache_resource
 def simulation_lock():
     """Serialize access to the backend's process-global simulation binding."""
@@ -127,11 +173,13 @@ def report_metrics():
     try:
         metrics = json.loads((ROOT / "ml/metrics_report.json").read_text(encoding="utf-8"))
         backtest = json.loads((ROOT / "ml/backtest_summary.json").read_text(encoding="utf-8"))
-        cards = st.columns(3)
         reduction = backtest["stockout_sku_days_reduction_percent"]
-        cards[0].metric("Stockout SKU-days reduction", f"{reduction:.2f}%" if reduction is not None else "N/A")
-        cards[1].metric("Express switches", backtest["express_switch_count"])
-        cards[2].metric("Backtest SKU-days", backtest["simulated_sku_days"])
+        with st.container(border=True):
+            st.markdown('<p class="section-label">Backtest Benchmarks</p>', unsafe_allow_html=True)
+            cards = st.columns(3)
+            cards[0].metric("Stockout SKU-days reduction", f"{reduction:.2f}%" if reduction is not None else "N/A")
+            cards[1].metric("Express switches", backtest["express_switch_count"])
+            cards[2].metric("Backtest SKU-days", backtest["simulated_sku_days"])
         baseline, dynamic = st.columns(2)
         baseline.metric("Static policy stockout SKU-days", backtest["strategies"]["Strategy A"]["stockout_sku_days"])
         dynamic.metric("StockPulse AI stockout SKU-days", backtest["strategies"]["Strategy B"]["stockout_sku_days"])
@@ -221,7 +269,7 @@ def replay_clock(state, dates):
     for rewind_label, rewind_key, forward_label, forward_key, days in (
         ("Rewind -1d", "rewind_day", "Advance +1d", "advance_day", 1),
         ("Rewind -7d", "rewind_week", "Fast-Forward +7d", "fast_forward", 7),
-        ("Reset to Day 1", "reset_replay", "Fast-Forward +30d", "fast_forward_30", 30),
+        ("Reset Day 1", "reset_replay", "Fast-Forward +30d", "fast_forward_30", 30),
     ):
         left, right = st.columns(2)
         if left.button(rewind_label, key=rewind_key,
@@ -293,26 +341,27 @@ def future_estimation(skus, history_data, state, demand_rmse):
     cards[1].metric("Estimated demand", f"{demand.sum():,.0f} units")
     cards[2].metric("Projected first stockout", first_stockout.strftime("%d %b %Y") if first_stockout is not None else "None in horizon")
     chart = go.Figure()
-    chart.add_scatter(x=history["Date"], y=history["Units Sold"], name="Historical sales", line=dict(color="#4576b5"))
-    chart.add_scatter(x=history["Date"], y=history["Inventory Level"], name="Historical stock", line=dict(color="#3e846b"))
+    chart.add_scatter(x=history["Date"], y=history["Units Sold"], name="Historical sales", line=dict(color="#38BDF8"))
+    chart.add_scatter(x=history["Date"], y=history["Inventory Level"], name="Historical stock", line=dict(color="#14B8A6"))
     chart.add_scatter(x=forecast["date"], y=(demand - margin).clip(lower=0), mode="lines",
                       line=dict(width=0), showlegend=False, hoverinfo="skip")
     chart.add_scatter(x=forecast["date"], y=demand + margin, mode="lines", line=dict(width=0),
-                      fill="tonexty", fillcolor="rgba(125, 83, 205, 0.16)", name="Approximate demand band", hoverinfo="skip")
-    chart.add_scatter(x=forecast["date"], y=demand, name="Estimated daily demand", line=dict(color="#7546c0", dash="dash"))
-    chart.add_scatter(x=dates, y=inventory_levels, name="Projected inventory", line=dict(color="#00916b", width=3))
+                      fill="tonexty", fillcolor="rgba(245, 158, 11, 0.14)", name="Approximate demand band", hoverinfo="skip")
+    chart.add_scatter(x=forecast["date"], y=demand, name="Estimated daily demand", line=dict(color="#F59E0B", dash="dash"))
+    chart.add_scatter(x=dates, y=inventory_levels, name="Projected inventory", line=dict(color="#14B8A6", width=3))
     if receipt_dates:
         chart.add_scatter(x=receipt_dates, y=receipt_levels, mode="markers", name="Scheduled PO arrivals",
-                          marker=dict(symbol="diamond", color="#007a5e", size=11), text=receipt_labels,
+                          marker=dict(symbol="diamond", color="#F59E0B", size=11), text=receipt_labels,
                           hovertemplate="%{text}<extra>Scheduled PO arrivals</extra>")
     if first_stockout is not None:
         chart.add_scatter(x=[first_stockout], y=[0], mode="markers", name="First projected stockout",
-                          marker=dict(symbol="x", color="#c6364b", size=12))
+                          marker=dict(symbol="x", color="#F43F5E", size=12))
         chart.add_annotation(x=first_stockout, y=0, text=first_stockout.strftime("Stockout %d %b %Y"),
                              showarrow=True, arrowhead=2, ay=-38)
     chart.add_vline(x=start, line_dash="dot", line_color="#8290a3")
     chart.update_layout(xaxis_title="Date", yaxis_title="Units", hovermode="x unified",
                         legend=dict(orientation="h", y=-0.28), height=490)
+    style_chart(chart)
     chart.update_yaxes(rangemode="tozero")
     st.plotly_chart(chart, width="stretch")
     st.caption("The projection starts at the selected day's opening stock. Scheduled deliveries arrive before daily demand. "
@@ -320,30 +369,40 @@ def future_estimation(skus, history_data, state, demand_rmse):
 
 
 def main():
+    inject_theme()
     with bound_simulation() as SIM_STATE:
         for key, default in {"latest_summary": "No agent scan has run yet.", "latest_trace": [],
                              "chat_history": [], "agent_error": "", "queue_notice": ""}.items():
             st.session_state.setdefault(key, default)
-        st.title(PAGE_TITLE)
         manager = inventory.active_data_manager()
+        source_label = "Kaggle S001" if manager.mode == "kaggle" else "Google Sheets" if manager.mode == "google_sheets" else "Custom dataset"
+        st.markdown('<div class="eyebrow">XMUM AI AGENT INNOVATION COMPETITION 2026 • Administrative Workflow Automation</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="hero"><h1>{PAGE_TITLE}</h1><div class="live-pill">● Live Connected &nbsp;·&nbsp; {source_label} &nbsp;·&nbsp; Store {manager.store_id} | {inventory.active_history()["Product ID"].nunique()} SKUs</div></div>', unsafe_allow_html=True)
         st.caption("Human approval is required for every purchase order.")
         dates = sorted(inventory.TEST_DATA["Date"].unique())
         with st.sidebar:
-            sync_data_controls(manager)
-            replay_clock(SIM_STATE, dates)
-            if st.button("Run Autonomous Store Scan", type="primary", key="store_scan"):
-                selected_skus = sorted(inventory.active_history()["Product ID"].unique())[:6]
-                prompt = SCAN_PROMPT if manager.mode == "kaggle" else (
-                    f"Scan these SKUs for stockout risk and shrinkage: {', '.join(selected_skus)}. "
-                    "Follow the procurement workflow for each SKU.")
-                execute_agent(prompt)
-            st.divider()
-            st.subheader("Live Agent Reasoning Trace")
-            st.caption("Tool calls and results from the latest request.")
-            if not st.session_state.latest_trace:
-                st.info("Run a scan or ask the copilot to see tool activity.")
-            for item in st.session_state.latest_trace:
-                st.code(item, language="text")
+            with st.container(border=True):
+                st.markdown('<p class="section-label">LIVE DATA SOURCE &amp; SYNC</p>', unsafe_allow_html=True)
+                sync_data_controls(manager)
+            with st.container(border=True):
+                st.markdown('<p class="section-label">KAGGLE REPLAY CLOCK</p>', unsafe_allow_html=True)
+                replay_clock(SIM_STATE, dates)
+            with st.container(border=True):
+                st.markdown('<p class="section-label">LIVE AGENT REASONING TRACE</p>', unsafe_allow_html=True)
+                st.markdown('<span class="live-pill">● Active Agent</span>', unsafe_allow_html=True)
+                if st.button("Run Autonomous Store Scan", type="primary", key="store_scan"):
+                    selected_skus = sorted(inventory.active_history()["Product ID"].unique())[:6]
+                    prompt = SCAN_PROMPT if manager.mode == "kaggle" else (
+                        f"Scan these SKUs for stockout risk and shrinkage: {', '.join(selected_skus)}. "
+                        "Follow the procurement workflow for each SKU.")
+                    execute_agent(prompt)
+                st.caption("Tool calls and results from the latest request.")
+                if not st.session_state.latest_trace:
+                    st.info("Run a scan or ask the copilot to see tool activity.")
+                else:
+                    trace = "\n".join(str(item) for item in st.session_state.latest_trace)
+                    trace = trace.replace("[TOOL CALL]", '<span class="tool">[TOOL CALL]</span>').replace("[REASONING]", '<span class="reason">[REASONING]</span>')
+                    st.markdown(f'<div class="terminal">{trace}</div>', unsafe_allow_html=True)
 
         if st.session_state.agent_error:
             st.error(st.session_state.agent_error)
@@ -354,16 +413,20 @@ def main():
                         "3. PO Approval Queue (HITL)", "4. Alert Center & AI Copilot"])
 
         with tabs[0]:
-            counts = st.columns(3)
-            for card, status in zip(counts, ["CRITICAL", "WARNING", "HEALTHY"]):
-                card.metric(status, int(risks["risk_status"].eq(status).sum()))
-            palette = {"CRITICAL": "background-color: #fee2e2; color: #991b1b; font-weight: bold",
-                       "WARNING": "background-color: #fef3c7; color: #92400e; font-weight: bold",
-                       "HEALTHY": "background-color: #dcfce7; color: #166534; font-weight: bold"}
+            kpi_cards([("kpi-critical", "CRITICAL RISK", int(risks["risk_status"].eq("CRITICAL").sum()), "● Needs Immediate Restock"),
+                       ("kpi-warning", "WARNING", int(risks["risk_status"].eq("WARNING").sum()), "⚠ Within Safe ROP"),
+                       ("kpi-healthy", "HEALTHY", int(risks["risk_status"].eq("HEALTHY").sum()), "✓ Fully Stocked")])
+            palette = {"CRITICAL": "background-color: #2A121C; color: #FDA4AF; font-weight: bold",
+                       "WARNING": "background-color: #271F11; color: #FCD34D; font-weight: bold",
+                       "HEALTHY": "background-color: #0F2922; color: #6EE7B7; font-weight: bold"}
             display = risks[["sku_id", "risk_status", "stock", "predicted_daily", "safety_stock", "dynamic_rop",
                              "days_until_stockout", "primary_lead_time"]]
-            st.dataframe(display.style.map(lambda value: palette.get(value, ""), subset=["risk_status"]).format(
-                {key: "{:.2f}" for key in ["stock", "predicted_daily", "safety_stock", "dynamic_rop", "days_until_stockout"]}, na_rep="No predicted depletion"), hide_index=True, width="stretch")
+            display = display.rename(columns={"sku_id":"SKU ID", "risk_status":"Risk Status", "stock":"Current Stock", "predicted_daily":"Pred. Daily Demand", "safety_stock":"Safety Stock", "dynamic_rop":"Dynamic ROP", "days_until_stockout":"Days Until Stockout", "primary_lead_time":"Primary Lead Time"})
+            display = display.rename(columns={"Days Until Stockout":"Days Until Stockout (days)", "Primary Lead Time":"Primary Lead Time (days)"})
+            formats = {key: "{:.2f}" for key in ["Current Stock", "Pred. Daily Demand", "Safety Stock", "Dynamic ROP"]}
+            formats.update({"Days Until Stockout (days)":"{:.1f} days", "Primary Lead Time (days)":"{:.1f} days"})
+            st.dataframe(display.style.map(lambda value: palette.get(value, ""), subset=["Risk Status"]).format(
+                formats, na_rep="No predicted depletion"), hide_index=True, width="stretch")
             with st.form("inventory_adjustment", clear_on_submit=True):
                 sku_id = st.selectbox("SKU to adjust", skus)
                 action_type = st.selectbox("Stock action", STOCK_ACTIONS)
@@ -391,6 +454,7 @@ def main():
             future_estimation(skus, history_data, SIM_STATE, demand_rmse)
 
         with tabs[2]:
+            st.markdown('<div class="content-panel">', unsafe_allow_html=True)
             st.caption("Only a human can approve or reject a draft. Dispatch is simulated; no supplier transport is configured. Draft PDFs retain their original PENDING_APPROVAL status; human decisions are stored separately.")
             if st.session_state.queue_notice:
                 st.info(st.session_state.queue_notice)
@@ -426,8 +490,10 @@ def main():
                     else:
                         buttons[2].button("Download PO PDF", disabled=True, key=f"missing_pdf_{po['po_id']}")
                         st.warning("The PDF file is unavailable.")
+            st.markdown('</div>', unsafe_allow_html=True)
 
         with tabs[3]:
+            st.markdown('<div class="content-panel">', unsafe_allow_html=True)
             if st.button("Send Test Stockout Alert Now (Live Stage Demo Trigger)", key="test_alert"):
                 critical = risks.loc[risks["risk_status"] == "CRITICAL", "sku_id"].tolist()
                 if critical:
@@ -452,6 +518,7 @@ def main():
             prompt = st.chat_input("Ask about stockout risk, forecasts, anomalies, or procurement", key="copilot")
             if prompt:
                 execute_agent(prompt)
+            st.markdown('</div>', unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
