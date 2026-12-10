@@ -4,26 +4,28 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
+import pytest
 from streamlit.testing.v1 import AppTest
 from backend.data_manager import DataManager
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_uploaded_store_switch_keeps_replays_separate():
+@pytest.mark.parametrize("mode", ["upload", "google_sheets", "public_csv"])
+def test_store_switch_keeps_replays_separate(mode):
     frame = pd.DataFrame({
         "Date": ["2024-01-01", "2024-01-01"], "Store ID": ["S001", "S002"],
         "Product ID": ["P0001", "P0001"], "Inventory Level": [10, 70],
         "Units Sold": [5, 6], "Units Ordered": [0, 0], "Demand Forecast": [5, 6],
     })
     app = AppTest.from_file(str(ROOT / "frontend/app.py"), default_timeout=120)
-    app.session_state["data_manager"] = DataManager("upload", frame)
+    app.session_state["data_manager"] = DataManager(mode, frame)
     app.run()
     app.button(key="advance_day").click().run()
-    app.selectbox(key="upload_store_id").select("S002").run()
+    app.selectbox(key="active_store_id").select("S002").run()
     assert app.session_state["sim_state"]["day_offset"] == 0
     assert app.dataframe[0].value.loc[0, "stock"] == 70
-    app.selectbox(key="upload_store_id").select("S001").run()
+    app.selectbox(key="active_store_id").select("S001").run()
     assert app.session_state["sim_state"]["day_offset"] == 1
     assert app.dataframe[0].value.loc[0, "stock"] == 10
     assert not app.exception

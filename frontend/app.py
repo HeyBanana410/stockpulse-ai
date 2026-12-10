@@ -179,8 +179,8 @@ def sync_data_controls(manager):
             if replacement is not None:
                 st.session_state.data_manager = replacement
                 st.session_state.pop("sim_state", None)
-                st.session_state.pop("upload_store_replays", None)
-                st.session_state.pop("upload_store_id", None)
+                st.session_state.pop("store_replays", None)
+                st.session_state.pop("active_store_id", None)
         except Exception as exc:
             st.error(f"Sync failed. {exc}")
         else:
@@ -190,9 +190,9 @@ def sync_data_controls(manager):
         st.toast(notice)
     store_ids = manager.store_ids
     if len(store_ids) > 1:
-        store_id = st.selectbox("Store ID", store_ids, index=store_ids.index(manager.store_id), key="upload_store_id")
+        store_id = st.selectbox("Store ID", store_ids, index=store_ids.index(manager.store_id), key="active_store_id")
         if store_id != manager.store_id:
-            replays = st.session_state.setdefault("upload_store_replays", {})
+            replays = st.session_state.setdefault("store_replays", {})
             replays[manager.store_id] = st.session_state.pop("sim_state")
             if store_id in replays:
                 replay = replays.pop(store_id)

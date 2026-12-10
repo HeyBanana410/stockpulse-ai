@@ -1,6 +1,6 @@
 """Unified data access and transaction layer for StockPulse AI."""
 from __future__ import annotations
-from copy import deepcopy
+from copy import copy, deepcopy
 from datetime import datetime, timezone
 from io import BytesIO
 from collections.abc import Mapping
@@ -25,18 +25,18 @@ OPTIONAL_DEFAULTS = {"Weather Condition": "Unknown", "Seasonality": "Unknown", "
 AUDIT_COLUMNS = ["Timestamp", "Simulation Day", "SKU ID", "Action", "Delta",
                  "New Stock", "Source", "Note"]
 STOCK_ACTIONS = ("RESTOCK_RECEIVED", "MANUAL_SALE", "SHRINKAGE_ADJUSTMENT", "SET_STOCK")
+SHEET_MODES = {"google_sheets", "public_csv"}
 
 class DataManager:
     """Manage built-in, uploaded, and Google Sheets inventory data."""
     def __init__(self, mode="kaggle", dataframe=None, sheet_url=None, *, store_id=None):
         self.mode = mode
         frame = self.validate_dataframe(dataframe) if dataframe is not None else self._builtin()
-        self._uploaded_data = frame if mode == "upload" else None
+        self._store_data = None
         self.store_id = None
         self.dataframe = frame
-        if self._uploaded_data is not None:
-            self.store_id = store_id if store_id is not None else self.store_ids[0]
-            self.dataframe = self._store_rows(self.store_id).copy()
+        if mode == "upload" or mode in SHEET_MODES:
+            self._load_store_data(frame, mode, store_id)
         else:
             self._require_unique_sku_dates(frame)
         self.sheet_url, self.last_synced_at = sheet_url, datetime.now(timezone.utc).isoformat()
@@ -46,26 +46,36 @@ class DataManager:
 
     @property
     def store_ids(self):
-        """Return the sorted store IDs in the original upload."""
-        if self._uploaded_data is None:
+        """Return the sorted store IDs in the active data source."""
+        if self._store_data is None:
             return ()
-        return tuple(sorted(self._uploaded_data["Store ID"].unique()))
+        return tuple(sorted(self._store_data["Store ID"].unique()))
 
-    def _store_rows(self, store_id):
-        rows = self._uploaded_data.loc[self._uploaded_data["Store ID"].eq(store_id)]
+    @staticmethod
+    def _store_rows(frame, store_id, *, deduplicate):
+        rows = frame.loc[frame["Store ID"].eq(store_id)]
         if rows.empty:
-            raise ValueError(f"Store ID is absent from the upload: {store_id}")
-        return rows
+            raise ValueError(f"Store ID is absent from the data source: {store_id}")
+        if deduplicate:
+            rows = rows.drop_duplicates(subset=["Product ID", "Date"], keep="last")
+        return rows.copy()
+
+    def _load_store_data(self, frame, mode, store_id):
+        if store_id is None:
+            store_ids = frame["Store ID"].unique()
+            store_id = "S001" if "S001" in store_ids else min(store_ids)
+        selected = self._store_rows(frame, store_id, deduplicate=mode in SHEET_MODES)
+        self._store_data, self.store_id, self.dataframe = frame, store_id, selected
 
     def for_store(self, store_id):
-        """Create an independent inventory session for another store in the upload."""
-        if self._uploaded_data is None:
-            raise ValueError("Store selection requires an uploaded dataset")
+        """Create an independent inventory session for another store in the source."""
+        if self._store_data is None:
+            raise ValueError("Store selection requires a multi-store data source")
         if store_id == self.store_id:
             return self
-        manager = DataManager("upload", self._store_rows(store_id), store_id=store_id)
-        manager._uploaded_data = self._uploaded_data
-        manager.last_synced_at = self.last_synced_at
+        manager = copy(self)
+        manager._load_store_data(self._store_data, self.mode, store_id)
+        manager.transactions, manager.stock_changes = [], {}
         return manager
 
     def snapshot_replay_data(self):
@@ -206,7 +216,6 @@ class DataManager:
         rows.index += 2
         rows = rows.loc[rows.ne("").any(axis=1)]
         frame = self.validate_dataframe(rows.assign(_sheet_row=rows.index))
-        self._require_unique_sku_dates(frame)
         return worksheet, headers, frame
 
     def sync_now(self, sheet_url=None, public_csv_url=None):
@@ -233,8 +242,8 @@ class DataManager:
                 raise ValueError("Provide an HTTPS Google Sheets CSV export URL")
             with urlopen(fallback, timeout=20) as response:
                 frame = self.validate_dataframe(pd.read_csv(BytesIO(response.read())))
-            self._require_unique_sku_dates(frame)
-        self.dataframe, self.mode = frame, mode
+        self._load_store_data(frame, mode, self.store_id)
+        self.mode = mode
         self.sheet_url, self.public_csv_url = target, fallback
         self.replay_local = False
         self.last_synced_at = datetime.now(timezone.utc).isoformat()
@@ -262,7 +271,8 @@ class DataManager:
         spreadsheet = None
         if self.mode == "google_sheets" and not self.replay_local:
             spreadsheet = self._spreadsheet(self.sheet_url)
-            worksheet, headers, frame = self._sheet_snapshot(spreadsheet)
+            worksheet, headers, source_frame = self._sheet_snapshot(spreadsheet)
+            frame = self._store_rows(source_frame, self.store_id, deduplicate=True)
         rows = frame.loc[frame["Product ID"] == sku]
         if rows.empty:
             raise ValueError(f"Unknown SKU: {sku}")
@@ -303,12 +313,13 @@ class DataManager:
                                              "rows": ([] if audit_headers else [cells(AUDIT_COLUMNS)]) +
                                                      [cells(record.values())]}})
             spreadsheet.batch_update({"requests": requests})
-            self.dataframe = frame.drop(columns="_sheet_row")
+            if change_stock:
+                source_frame.loc[row.name, "Inventory Level"] = new_stock
+            self._load_store_data(source_frame.drop(columns="_sheet_row"), self.mode, self.store_id)
             self.last_synced_at = record["Timestamp"]
-        if change_stock:
+        elif change_stock:
             self.dataframe.loc[row.name, "Inventory Level"] = new_stock
-            if spreadsheet is None:
-                self.stock_changes[sku] = new_stock
+            self.stock_changes[sku] = new_stock
         self.transactions.append(record)
         return record
 

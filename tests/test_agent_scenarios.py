@@ -9,6 +9,7 @@ import pytest
 import pandas as pd
 
 from backend import email_alerts
+from backend import data_manager
 from backend import inventory_tools as tools
 from backend import po_generator
 from backend.data_manager import AUDIT_COLUMNS, DataManager
@@ -219,3 +220,46 @@ def test_8_raw_multi_store_upload_cleans_inventory(extension):
     other = manager.for_store("S002")
     assert other.get_current_inventory("P0001").iloc[0]["Inventory Level"] == 42
     assert other.dataframe.iloc[0]["Demand Forecast"] == 0
+
+
+@pytest.mark.parametrize("public_export", [False, True], ids=["worksheet", "public-csv"])
+def test_9_multi_store_google_sheet_sync(public_export, monkeypatch):
+    rows = [
+        ["Date", "Store ID", "Product ID", "Inventory Level", "Units Sold", "Units Ordered", "Demand Forecast"],
+        ["2024-01-02", "S002", "P0001", "50", "2", "0", "5"],
+        ["2024-01-02", "S001", "P0001", "20", "3", "0", "4"],
+        ["2024-01-02", "S001", "P0001", "35", "3", "0", "4"],
+        ["2024-01-02", "S003", "P0001", "25", "1", "0", "2"],
+    ]
+    manager = DataManager()
+    sheet = MagicMock()
+    if public_export:
+        payload = pd.DataFrame(rows[1:], columns=rows[0]).to_csv(index=False).encode()
+        monkeypatch.setattr(data_manager, "urlopen", lambda url, timeout: BytesIO(payload))
+        frame = manager.sync_now(public_csv_url="https://docs.google.com/spreadsheets/d/test/export?format=csv")
+    else:
+        sheet.sheet1.id = 7
+        sheet.sheet1.get_all_values.return_value = rows
+        sheet.worksheet.return_value.id = 8
+        sheet.worksheet.return_value.row_values.return_value = AUDIT_COLUMNS
+        monkeypatch.setattr(manager, "_spreadsheet", lambda sheet_url: sheet)
+        frame = manager.sync_now(sheet_url="inventory-sheet")
+
+    assert manager.store_ids == ("S001", "S002", "S003")
+    assert manager.store_id == "S001"
+    assert frame["Store ID"].tolist() == ["S001"]
+    assert frame["Inventory Level"].tolist() == [35]
+    other = manager.for_store("S002")
+    assert other.sync_now()["Inventory Level"].tolist() == [50]
+    assert other.mode == manager.mode
+    if public_export:
+        with pytest.raises(ValueError, match="read-only"):
+            other.apply_stock_change("P0001", 10)
+    else:
+        manager.apply_stock_change("P0001", 10)
+        update = sheet.batch_update.call_args.args[0]["requests"][0]["updateCells"]
+        assert update["start"] == {"sheetId": 7, "rowIndex": 3, "columnIndex": 3}
+        assert manager.get_current_inventory("P0001").iloc[0]["Inventory Level"] == 45
+        other.apply_stock_change("P0001", 5)
+        update = sheet.batch_update.call_args.args[0]["requests"][0]["updateCells"]
+        assert update["start"] == {"sheetId": 7, "rowIndex": 1, "columnIndex": 3}
